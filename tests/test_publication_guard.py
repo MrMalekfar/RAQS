@@ -40,6 +40,30 @@ class PublicationGuardTests(unittest.TestCase):
         self.assertIn((path, "possible credential in repository path"), bad)
         self.assertEqual(guard.display_path(path), "tests/[redacted].py")
         self.assertNotIn(token, guard.display_path(path))
+        message = guard.rejection_message(path, "possible credential in repository path")
+        self.assertIn("Remediation:", message)
+        self.assertIn("[redacted]", message)
+        self.assertNotIn(token, message)
+
+    def test_each_rejection_reason_has_a_concrete_remediation(self):
+        self.assertEqual(set(guard.REJECTION_REMEDIATIONS), guard.REJECTION_REASONS)
+        self.assertTrue(guard.REJECTION_REASONS)
+        for reason, remediation in guard.REJECTION_REMEDIATIONS.items():
+            with self.subTest(reason=reason):
+                message = guard.rejection_message("docs/example.md", reason)
+                self.assertIn("Remediation:", message)
+                self.assertIn(remediation, message)
+                self.assertTrue(remediation)
+        self.assertIn(
+            "public_workflows",
+            guard.REJECTION_REMEDIATIONS["unclassified GitHub configuration"],
+        )
+        self.assertIn(
+            "content_violations",
+            guard.REJECTION_REMEDIATIONS["binary or NUL-containing content"],
+        )
+        with self.assertRaises(KeyError):
+            guard.rejection_message("docs/example.md", "unregistered rejection reason")
 
     def test_unsupported_mode(self):
         _, bad = guard.check_entries([("A", "cli.py")], self.policy,

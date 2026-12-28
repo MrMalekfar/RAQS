@@ -16,6 +16,84 @@ SECRET_PATTERNS = (
 )
 
 
+class RejectionReason:
+    INVALID_REPOSITORY_PATH = "invalid repository path"
+    EXCLUDED_LOCAL_OR_CREDENTIAL_PATH = "excluded local or credential path"
+    EXCLUDED_RESEARCH_OR_WORKING_COPY_PATH = "excluded research or working-copy path"
+    UNCLASSIFIED_ROOT_FILE = "unclassified root file"
+    UNCLASSIFIED_GITHUB_CONFIGURATION = "unclassified GitHub configuration"
+    UNCLASSIFIED_DOCUMENTATION = "unclassified documentation"
+    EXAMPLE_SET_REQUIRES_CLASSIFICATION_AND_PROVENANCE = (
+        "example set requires public classification and provenance"
+    )
+    UNCLASSIFIED_DIRECTORY = "unclassified directory"
+    UNAPPROVED_FILE_TYPE = "unapproved file type"
+    BINARY_OR_NUL_CONTENT = "binary or NUL-containing content"
+    POSSIBLE_CREDENTIAL_OR_PRIVATE_KEY = "possible credential or private key"
+    POSSIBLE_CREDENTIAL_IN_PATH = "possible credential in repository path"
+    OUTSIDE_DECLARED_ISSUE_SCOPE = "outside the declared issue scope"
+    PROTECTED_CONTRACT_REQUIRES_REVIEW = "protected contract requires documented review"
+    UNSUPPORTED_FILE_MODE = "symbolic link, submodule or unsupported file mode"
+
+
+REJECTION_REASONS = frozenset(
+    value for name, value in vars(RejectionReason).items() if name.isupper()
+)
+REJECTION_REMEDIATIONS = {
+    RejectionReason.INVALID_REPOSITORY_PATH: (
+        "use a repository-relative path without parent traversal or backslashes"
+    ),
+    RejectionReason.EXCLUDED_LOCAL_OR_CREDENTIAL_PATH: (
+        "keep local environments, credentials, and caches out of the public commit"
+    ),
+    RejectionReason.EXCLUDED_RESEARCH_OR_WORKING_COPY_PATH: (
+        "keep research inputs, outputs, and personal working copies outside the public commit"
+    ),
+    RejectionReason.UNCLASSIFIED_ROOT_FILE: (
+        "classify the file in public_root_files after review, or remove it from the commit"
+    ),
+    RejectionReason.UNCLASSIFIED_GITHUB_CONFIGURATION: (
+        "classify the exact path in public_github_files, or the workflow filename in "
+        "public_workflows, after review; otherwise remove it from the commit"
+    ),
+    RejectionReason.UNCLASSIFIED_DOCUMENTATION: (
+        "classify the exact path in public_docs after review, or remove it from the commit"
+    ),
+    RejectionReason.EXAMPLE_SET_REQUIRES_CLASSIFICATION_AND_PROVENANCE: (
+        "add the example set to public_example_sets with provenance, or "
+        "keep it outside the public commit"
+    ),
+    RejectionReason.UNCLASSIFIED_DIRECTORY: (
+        "classify the directory in public_roots after review, or remove it from the commit"
+    ),
+    RejectionReason.UNAPPROVED_FILE_TYPE: (
+        "use an approved file extension, or add the extension to "
+        "public_root_extensions after review"
+    ),
+    RejectionReason.BINARY_OR_NUL_CONTENT: (
+        "remove the artifact or convert it to text; to publish binary bytes, update and test "
+        "content_violations to explicitly allow that format"
+    ),
+    RejectionReason.POSSIBLE_CREDENTIAL_OR_PRIVATE_KEY: (
+        "remove the secret-like value and scan again; revoke and rotate it first "
+        "if it is a real credential"
+    ),
+    RejectionReason.POSSIBLE_CREDENTIAL_IN_PATH: (
+        "rename the file to remove credential-like text; revoke and rotate it first "
+        "if it contains a real credential"
+    ),
+    RejectionReason.OUTSIDE_DECLARED_ISSUE_SCOPE: (
+        "move the file into the declared issue scope or update the task scope before committing"
+    ),
+    RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW: (
+        "obtain the owner marker for the exact PR head and apply the guardrail-reviewed label"
+    ),
+    RejectionReason.UNSUPPORTED_FILE_MODE: (
+        "replace the link or submodule with an intentionally reviewed regular file"
+    ),
+}
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), "--literal-pathspecs", *args],
                                    stderr=subprocess.PIPE)
@@ -35,41 +113,41 @@ def classify_path(name, policy):
     parts = path.parts
     lower = [part.lower() for part in parts]
     if not parts or path.is_absolute() or ".." in parts or "\\" in name:
-        return "invalid repository path"
+        return RejectionReason.INVALID_REPOSITORY_PATH
     if any(part in policy["excluded_components"] or part.startswith((".venv", ".env"))
            for part in lower):
-        return "excluded local or credential path"
+        return RejectionReason.EXCLUDED_LOCAL_OR_CREDENTIAL_PATH
     if any(part.startswith(prefix) for part in lower
            for prefix in policy["excluded_name_prefixes"]):
-        return "excluded research or working-copy path"
+        return RejectionReason.EXCLUDED_RESEARCH_OR_WORKING_COPY_PATH
     if len(parts) == 1:
-        return None if name in policy["public_root_files"] else "unclassified root file"
+        return None if name in policy["public_root_files"] else RejectionReason.UNCLASSIFIED_ROOT_FILE
     if name in policy["public_root_files"]:
         return None
     if parts[0] == ".github":
         allowed = ("/".join(parts[1:]) in policy["public_github_files"]
                    or len(parts) == 3 and parts[1] == "workflows"
                    and parts[2] in policy["public_workflows"])
-        return None if allowed else "unclassified GitHub configuration"
+        return None if allowed else RejectionReason.UNCLASSIFIED_GITHUB_CONFIGURATION
     if parts[0] == "docs":
-        return None if "/".join(parts[1:]) in policy["public_docs"] else "unclassified documentation"
+        return None if "/".join(parts[1:]) in policy["public_docs"] else RejectionReason.UNCLASSIFIED_DOCUMENTATION
     if parts[0] == "examples":
         if len(parts) == 2 and parts[1] in ("README.md", "PROFILE_CATALOG.md"):
             return None
         if len(parts) < 3 or parts[1] not in policy["public_example_sets"]:
-            return "example set requires public classification and provenance"
+            return RejectionReason.EXAMPLE_SET_REQUIRES_CLASSIFICATION_AND_PROVENANCE
     elif parts[0] not in policy["public_roots"]:
-        return "unclassified directory"
+        return RejectionReason.UNCLASSIFIED_DIRECTORY
     if path.suffix.lower() not in policy["public_root_extensions"]:
-        return "unapproved file type"
+        return RejectionReason.UNAPPROVED_FILE_TYPE
     return None
 
 
 def content_violations(data):
     if b"\x00" in data:
-        yield "binary or NUL-containing content"
+        yield RejectionReason.BINARY_OR_NUL_CONTENT
     if any(pattern.search(data) for pattern in SECRET_PATTERNS):
-        yield "possible credential or private key"
+        yield RejectionReason.POSSIBLE_CREDENTIAL_OR_PRIVATE_KEY
 
 
 def display_path(path):
@@ -78,6 +156,12 @@ def display_path(path):
     for pattern in SECRET_PATTERNS:
         data = pattern.sub(b"[redacted]", data)
     return "".join(char if char.isprintable() else "?" for char in data.decode("utf-8"))
+
+
+def rejection_message(path, reason):
+    """Render a safe rejection with a concrete next step."""
+    remediation = REJECTION_REMEDIATIONS[reason]
+    return f"REJECT {display_path(path)}: {reason}. Remediation: {remediation}."
 
 
 def verified_review(pages, owner, head):
@@ -106,17 +190,17 @@ def check_entries(entries, policy, content, mode, scopes=(), reviewed=False):
     for status, path in entries:
         checked.add(path)
         if any(pattern.search(path.encode("utf-8")) for pattern in SECRET_PATTERNS):
-            violations.append((path, "possible credential in repository path"))
+            violations.append((path, RejectionReason.POSSIBLE_CREDENTIAL_IN_PATH))
         reason = classify_path(path, policy)
         if reason:
             violations.append((path, reason))
         if scopes and not any(fnmatch.fnmatchcase(path, scope) for scope in scopes):
-            violations.append((path, "outside the declared issue scope"))
+            violations.append((path, RejectionReason.OUTSIDE_DECLARED_ISSUE_SCOPE))
         if not reviewed and any(fnmatch.fnmatchcase(path, rule) for rule in policy["protected_patterns"]):
-            violations.append((path, "protected contract requires documented review"))
+            violations.append((path, RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW))
         if status != "D":
             if mode(path) not in ("100644", "100755"):
-                violations.append((path, "symbolic link, submodule or unsupported file mode"))
+                violations.append((path, RejectionReason.UNSUPPORTED_FILE_MODE))
             elif reason is None:
                 violations.extend((path, message) for message in content_violations(content(path)))
     return checked, violations
@@ -188,7 +272,7 @@ def main(argv=None):
     for path in sorted(paths):
         print(f"  {display_path(path)}")
     for path, reason in sorted(set(violations)):
-        print(f"REJECT {display_path(path)}: {reason}", file=sys.stderr)
+        print(rejection_message(path, reason), file=sys.stderr)
     if violations:
         print("Publication guard failed; resolve each rejection before pushing.", file=sys.stderr)
         return 1
