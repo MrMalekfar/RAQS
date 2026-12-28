@@ -10,14 +10,15 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / ".github" / "publication-policy.json"
 SECRET_PATTERNS = (
-    ("private key", re.compile(rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----")),
-    ("GitHub token", re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})")),
-    ("AWS access key", re.compile(rb"(?:AKIA|ASIA)[A-Z0-9]{16}")),
+    re.compile(rb"-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"),
+    re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
+    re.compile(rb"(?:AKIA|ASIA)[A-Z0-9]{16}"),
 )
 
 
 def git(*args):
-    return subprocess.check_output(["git", "-C", str(ROOT), "--literal-pathspecs", *args])
+    return subprocess.check_output(["git", "-C", str(ROOT), "--literal-pathspecs", *args],
+                                   stderr=subprocess.PIPE)
 
 
 def load_policy():
@@ -67,9 +68,16 @@ def classify_path(name, policy):
 def content_violations(data):
     if b"\x00" in data:
         yield "binary or NUL-containing content"
-    for kind, pattern in SECRET_PATTERNS:
-        if pattern.search(data):
-            yield f"possible {kind}"
+    if any(pattern.search(data) for pattern in SECRET_PATTERNS):
+        yield "possible credential or private key"
+
+
+def display_path(path):
+    """Render a path without recognized credential patterns or control characters."""
+    data = path.encode("utf-8")
+    for pattern in SECRET_PATTERNS:
+        data = pattern.sub(b"[redacted]", data)
+    return "".join(char if char.isprintable() else "?" for char in data.decode("utf-8"))
 
 
 def verified_review(pages, owner, head):
@@ -97,6 +105,8 @@ def check_entries(entries, policy, content, mode, scopes=(), reviewed=False):
     checked = set()
     for status, path in entries:
         checked.add(path)
+        if any(pattern.search(path.encode("utf-8")) for pattern in SECRET_PATTERNS):
+            violations.append((path, "possible credential in repository path"))
         reason = classify_path(path, policy)
         if reason:
             violations.append((path, reason))
@@ -176,9 +186,9 @@ def main(argv=None):
         return 2
     print(f"Paths inspected: {len(paths)}")
     for path in sorted(paths):
-        print(f"  {path}")
+        print(f"  {display_path(path)}")
     for path, reason in sorted(set(violations)):
-        print(f"REJECT {path}: {reason}", file=sys.stderr)
+        print(f"REJECT {display_path(path)}: {reason}", file=sys.stderr)
     if violations:
         print("Publication guard failed; resolve each rejection before pushing.", file=sys.stderr)
         return 1

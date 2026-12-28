@@ -27,10 +27,19 @@ class PublicationGuardTests(unittest.TestCase):
                                      lambda path: "100644", scopes=["phase0_baseline.json"])
         self.assertIn(("phase0_baseline.json", "protected contract requires documented review"), bad)
         self.assertIn(("cli.py", "outside the declared issue scope"), bad)
-        self.assertIn(("cli.py", "possible GitHub token"), bad)
+        self.assertIn(("cli.py", "possible credential or private key"), bad)
         _, bad = guard.check_entries([("M", "phase0_baseline.json")], self.policy,
                                      lambda path: b"{}", lambda path: "100644", reviewed=True)
         self.assertEqual(bad, [])
+
+    def test_credential_in_filename_rejected_and_redacted(self):
+        token = "gh" + "p_" + "A" * 36
+        path = f"tests/{token}.py"
+        _, bad = guard.check_entries([("A", path)], self.policy, lambda name: b"pass",
+                                     lambda name: "100644")
+        self.assertIn((path, "possible credential in repository path"), bad)
+        self.assertEqual(guard.display_path(path), "tests/[redacted].py")
+        self.assertNotIn(token, guard.display_path(path))
 
     def test_unsupported_mode(self):
         _, bad = guard.check_entries([("A", "cli.py")], self.policy,
