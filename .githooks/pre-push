@@ -1,0 +1,33 @@
+#!/bin/sh
+# Inspect every outgoing commit before publishing. The remote arguments and
+# ref records come from Git; no credential, token or file content is printed.
+set -eu
+remote="$1"
+root="$(git rev-parse --show-toplevel)"
+python_command="${RAQS_GUARD_PYTHON:-python}"
+guard="$root/scripts/publication_guard.py"
+zero=0000000000000000000000000000000000000000
+
+if [ ! -f "$guard" ]; then
+    echo "RAQS publication guard unavailable in this checkout; update from main." >&2
+    exit 1
+fi
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$local_sha" = "$zero" ]; then
+        # Ref deletion does not publish commits; remote rules govern deletion.
+        continue
+    fi
+    base="$remote_sha"
+    if [ "$base" = "$zero" ]; then
+        base="$(git rev-parse --verify "refs/remotes/$remote/main^{commit}")" || {
+            echo "Fetch the remote main branch before publishing a new ref." >&2
+            exit 1
+        }
+    fi
+    set -- --base "$base" --head "$local_sha"
+    if [ -n "${RAQS_GUARD_REVIEW_REF:-}" ]; then
+        set -- "$@" --review-ref "$RAQS_GUARD_REVIEW_REF"
+    fi
+    "$python_command" "$guard" "$@" || exit 1
+done

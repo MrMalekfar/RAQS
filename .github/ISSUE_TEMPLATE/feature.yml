@@ -1,0 +1,22 @@
+name: Feature or agent task
+description: Propose scoped implementation work
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: Objective, scope and exclusions
+    validations:
+      required: true
+  - type: textarea
+    id: contracts
+    attributes:
+      label: Entry points, dependencies, baseline and protected contracts
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance checks, expected artifacts and review authority
+    validations:
+      required: true

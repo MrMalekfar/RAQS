@@ -1,5 +1,10 @@
 # RAQS — Rydberg AoA Simulation
 
+[![Tests](https://github.com/MrMalekfar/RAQS/actions/workflows/tests.yml/badge.svg)](https://github.com/MrMalekfar/RAQS/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/MrMalekfar/RAQS)](https://github.com/MrMalekfar/RAQS/releases)
+
+[Download](https://github.com/MrMalekfar/RAQS/releases) · [Roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md) · [Benchmarks](docs/benchmark-registry.json) · [Discussions](https://github.com/MrMalekfar/RAQS/discussions)
+
 RAQS is research software for modeling the RF response of a Rydberg-atom receiver and estimating angle of arrival (AoA) from multiple sensing paths. Its main pipeline connects probe, coupling, LO and signal fields to an atomic model, Lindblad evolution, heterodyne detection and DoA processing. It supports numerical studies of EIT, IF response, array geometry and noise. Experimental validation and hardware accuracy require independent evidence.
 
 ## Getting started

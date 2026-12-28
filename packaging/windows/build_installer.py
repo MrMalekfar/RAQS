@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -53,10 +54,14 @@ def build_payload(payload):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", help="Installer version, for example 1.0.0")
+    canonical_version = runpy.run_path(str(ROOT / "rydberg_aoa" / "version.py"))["__version__"]
+    parser.add_argument("version", nargs="?", default=canonical_version,
+                        help="Installer version (must match the canonical product version)")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", args.version):
         parser.error("version must look like 1.0.0 or 1.0.0-rc.1")
+    if args.version != canonical_version:
+        parser.error(f"installer version must equal {canonical_version}")
     if sys.platform != "win32" or platform.machine() != "AMD64" or sys.version_info[:2] != (3, 11):
         parser.error("build with Windows x64 Python 3.11")
     compiler = shutil.which("ISCC.exe") or (

@@ -1,0 +1,32 @@
+name: Publication guardrails
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+permissions:
+  contents: read
+jobs:
+  publication:
+    name: Publication policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Test guardrails
+        run: python -m unittest discover -s tests -p test_publication_guard.py -v
+      - name: Inspect outgoing commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          REVIEWED: ${{ contains(github.event.pull_request.labels.*.name, 'guardrail-reviewed') }}
+          PR: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          args=(--base "$BASE")
+          if [[ "$REVIEWED" == "true" ]]; then args+=(--review-ref "PR-$PR"); fi
+          python scripts/publication_guard.py "${args[@]}"

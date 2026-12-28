@@ -23,6 +23,8 @@ def parse_arguments() -> argparse.Namespace:
         description="Rydberg AoA Simulation - Modular Quantum Sensor Simulation",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
+    from rydberg_aoa.version import __version__
+    parser.add_argument('--version', action='version', version=f'RAQS {__version__}')
 
     # Configuration overrides
     parser.add_argument(

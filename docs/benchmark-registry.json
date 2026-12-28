@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "hash_convention": "SHA-256 of exact canonical repository bytes (LF for text)",
+  "reference_baseline": "17048bd",
+  "benchmarks": [
+    {
+      "id": "literature001",
+      "status": "partial_literature_profiles",
+      "source_manifest": "examples/literature001/manifest.json",
+      "source_manifest_sha256": "82f1260454f7d11daacfc8a22cd4cebc51b8d2406471c6115a4bf354eee3d12d",
+      "profiles": [
+        {"path": "examples/literature001/holloway2014_104ghz.json", "sha256": "2260fb37c76dc635d6bb4da5c8c6a2853e3281706488ef53b68b3f10eecffc9c"},
+        {"path": "examples/literature001/holloway2014_17ghz.json", "sha256": "6e306b16842707a001ecd53289b0441ac4492e7ec616a7e9596c44983d02a632"},
+        {"path": "examples/literature001/holloway2014_68ghz.json", "sha256": "d9903268e9a42636688063b8a18028fb7b265a94fc90820324394c9ac4c1fed7"},
+        {"path": "examples/literature001/psn2026_pi_channel_proxy.json", "sha256": "a1db45fd94bcd29c37508cedd07583945247654e5b3da31dedf1d06e88c55f8e"}
+      ],
+      "observable_units": "Central EIT/AT spectrum and configuration in documented profile units; not complete experimental receiver response.",
+      "reference_method": "Source-specific approximations and explicit ARC preparation. See per-case source locations in manifest.",
+      "acceptance": "Configuration and scope checks only; exact experimental reproduction is not established.",
+      "verification": ["tests/test_literature001_profiles.py"]
+    },
+    {
+      "id": "shi2021",
+      "status": "theoretical_equation_benchmark",
+      "source_doi": "10.1364/OE.440103",
+      "source_manifest": "examples/literature002/manifest.json",
+      "source_manifest_sha256": "1d26412bd47ebde696cddaec79a37a95780865a50aa6547ca97d096cb6aeb1eb",
+      "profiles": [{"path": "examples/literature002/shi2021.json", "sha256": "a858b8a3bb7dbc5926d23a17ca0abd594504f6e36a1fa93658e5254220d4d038"}],
+      "observable_units": "Normalized complex coherence us/rad; poles rad/us; reported cyclic frequency MHz.",
+      "reference_method": "Independent equation implementation and matched complex roots, matrix-form Lindblad action.",
+      "acceptance": "Equation comparison and finite-probe convergence using documented test/reference contracts. Published coalescence discrepancy retained; no experimental acceptance claim.",
+      "verification": ["tests/test_shi2021_reference.py", "rydberg_aoa/scripts/compare_shi2021.py"]
+    },
+    {
+      "id": "su2025",
+      "status": "exploratory_experimental_comparison",
+      "source_doi": "10.1364/JOSAB.550937",
+      "source_manifest": "examples/literature003/manifest.json",
+      "source_manifest_sha256": "d64f1564ec777cd9e73bfb08e28d74bd82dc5f82a58226b061f9d5b67f2ce893",
+      "profiles": [
+        {"path": "examples/literature003/su2025_main_peak.json", "sha256": "11244d042dfbc87508fc92e043c86d251fd13e8c89479e14f26a73c151594a84"},
+        {"path": "examples/literature003/su2025_branched_candidate.json", "sha256": "2186f33df656a3eecb7a7dcbe68695185427e77c3a5e7f0d038f22ff7bb03e50"},
+        {"path": "examples/literature003/su2025_branched_control.json", "sha256": "f7631212a8fa113555f7ec3e6ffb0b774342372499307b8c7c10a90ab480a524"}
+      ],
+      "reference_data": {"path": "examples/literature003/su2025_fig2_digitized.csv", "sha256": "439bcd6b77babdf8fcbfffdebf4496eb9ef747159ff65d7f0cdf8aef9b40483b"},
+      "observable_units": "Angle deg; peak amplitude percent; FWHM MHz; source reading bounds are approximate.",
+      "reference_method": "Manual visual extraction and comparison to the declared graph model; raw measurements unavailable.",
+      "acceptance": "Numerical convergence and exploratory residual comparison; no source statistical acceptance criterion or experimental validation.",
+      "verification": ["tests/test_graph_literature.py", "examples/literature003/evidence_review.md", "examples/literature003/su2025_fig2_comparison.md"]
+    }
+  ]
+}

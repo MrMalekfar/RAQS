@@ -1,5 +1,7 @@
 # Research guide
 
+[Benchmark registry](benchmark-registry.json) · [Development roadmap](ROADMAP.md) · [Agent development](agent-development.md)
+
 [Getting started](../README.md) · [Execution and outputs](usage.md) · [Examples](../examples/README.md) · [Tests](../tests/README.md) · [Architecture](../architecture.md)
 
 The [Research Workbench guide](gui.md), [architecture and roadmap](gui-plan.md), and [verification report](gui-verification.md) describe the desktop workflow and its limits. Historical audit records retain the commits, dates and measured results of their original reviews.

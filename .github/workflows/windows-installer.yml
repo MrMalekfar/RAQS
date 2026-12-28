@@ -7,6 +7,10 @@ on:
       - '.github/workflows/windows-installer.yml'
       - 'packaging/windows/**'
       - 'raqs_gui/**'
+      - 'rydberg_aoa/**'
+      - 'examples/**'
+      - 'cli.py'
+      - 'main.py'
       - 'requirements*.txt'
   push:
     tags: ['v*.*.*']
@@ -15,12 +19,19 @@ permissions:
   contents: read
 
 jobs:
+  verify-release:
+    if: github.ref_type == 'tag'
+    uses: ./.github/workflows/tests.yml
+
   build:
+    needs: verify-release
+    if: always() && (needs.verify-release.result == 'success' || needs.verify-release.result == 'skipped')
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
@@ -29,8 +40,13 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          $version = '0.0.0'
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $version = $env:GITHUB_REF_NAME.Substring(1) }
+          $version = python -c "from rydberg_aoa.version import __version__; print(__version__)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and canonical product version differ' }
+            git merge-base --is-ancestor HEAD origin/main
+            if ($LASTEXITCODE -ne 0) { throw 'Release tag must reference a commit reachable from main' }
+          }
           python packaging/windows/build_installer.py $version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "RAQS_VERSION=$version"
@@ -62,7 +78,7 @@ jobs:
           if ($shortcut.TargetPath -ne $pythonw -or $shortcut.Arguments -ne '-m raqs_gui') {
             throw 'RAQS Start menu shortcut targets the wrong interpreter or module'
           }
-          $arguments = '"{0}" "{1}"' -f $smoke, $testRoot
+          $arguments = '"{0}" "{1}" "{2}"' -f $smoke, $testRoot, $env:RAQS_VERSION
           $result = Start-Process $pythonw -ArgumentList $arguments -WorkingDirectory $testRoot -WindowStyle Hidden -Wait -PassThru
           $smokeLog = Join-Path $testRoot 'smoke.log'
           if ($result.ExitCode -ne 0) {
@@ -77,6 +93,7 @@ jobs:
           path: outputs/windows-installer/RAQS-Setup.exe
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
 
   release:
     needs: build
@@ -93,6 +110,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" RAQS-Setup.exe --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --title "RAQS $GITHUB_REF_NAME" \
-            --notes 'Download RAQS-Setup.exe for Windows x64. Python and the runtime dependencies are included. Open RAQS Research Workbench from the Start menu after installation.'
+          sha256sum RAQS-Setup.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" RAQS-Setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "RAQS $GITHUB_REF_NAME" --generate-notes \
+            --notes 'Download RAQS-Setup.exe for Windows x64. The runtime dependencies are included. Verify the installer using SHA256SUMS.txt.'

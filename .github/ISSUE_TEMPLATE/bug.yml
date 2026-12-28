@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible behavior or numerical regression
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened and what should happen?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction
+      description: RAQS version, OS, profile, command, actual error and expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria and affected contracts
+    validations:
+      required: true
