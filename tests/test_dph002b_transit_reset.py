@@ -199,12 +199,19 @@ def test_real_time_domain_worker_with_reset(atomic_physics):
 # ---------------------------------------------------------------------------
 # TEST 10 — central model signature: optional kwarg appended last (RF-004 lesson)
 # ---------------------------------------------------------------------------
-def test_sensor_model_signature_kwarg_last():
+def test_sensor_model_signature_preserves_positional_arguments():
     sig = inspect.signature(create_sensor_model)
     params_list = list(sig.parameters)
-    # RF-DIR-001B appended ``rf_orientation`` after the DPH-002B optional;
-    # every earlier parameter keeps its position and default.
-    assert params_list[-1] == "rf_orientation"
+    # The effective-model additions are keyword-only. The legacy positional
+    # and keyword arguments retain their original ordering and defaults.
+    assert params_list == ["omega_p", "omega_c", "omega_rf_lo", "delta_p", "delta_c",
+                           "delta_rf", "gammas", "dephasing_rates_list",
+                           "transit_rate_per_us", "rf_orientation",
+                           "population_jumps", "rf_detuning_sign"]
     assert sig.parameters["rf_orientation"].default is None
-    assert params_list[-2] == "transit_rate_per_us"
     assert sig.parameters["transit_rate_per_us"].default == 0.0
+    assert sig.parameters["transit_rate_per_us"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    assert sig.parameters["rf_orientation"].kind is inspect.Parameter.POSITIONAL_OR_KEYWORD
+    for name in ("population_jumps", "rf_detuning_sign"):
+        assert sig.parameters[name].kind is inspect.Parameter.KEYWORD_ONLY
+        assert sig.parameters[name].default is None

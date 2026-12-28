@@ -26,7 +26,12 @@ def test_new_templates_are_directly_editable_without_import():
         window.new_profile()
         assert window.raw is not None, window.notice.text()
         assert window.source is None and not window.reload_button.isEnabled()
-        assert window.editor.controls[('fields', 'probe', 'power_mw')].isEnabled()
+        if window.profile.mode == 'literature':
+            path = ('model', 'rabi_rad_per_us', 'probe') if window.profile.schema_version == 2 else ('model', 'fields', 'probe', 'detuning_rad_per_us')
+            assert window.editor.controls[path].isEnabled()
+            assert 'atom' not in json.loads(window.editor.snapshot())
+        else:
+            assert window.editor.controls[('fields', 'probe', 'power_mw')].isEnabled()
         assert json.loads(window.editor.snapshot()) == json.loads(window.raw)
     discard(window)
 

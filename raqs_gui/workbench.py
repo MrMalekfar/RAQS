@@ -94,7 +94,9 @@ def build_workbench(w, root, text_view):
                         ('Atomic diagnostics · prescribed', 'lab006/prescribed_reference.json'),
                         ('Thermal spectrum · prescribed', 'lab007/prescribed_full.json'),
                         ('Thermal spectrum · experimental', 'lab007/experimental_full.json'),
-                        ('IF-only · Cs133 reference', 'atom001/cs133_prescribed.json')]:
+                        ('IF-only · Cs133 reference', 'atom001/cs133_prescribed.json'),
+                        ('Literature · Shi 2021', 'literature002/shi2021.json'),
+                        ('Literature · Su 2025 (candidate)', 'literature003/su2025_main_peak.json')]:
         w.template_choice.addItem(label, file)
     w.new_button = QPushButton('&New Profile'); w.new_button.clicked.connect(w.new_profile)
     w.open_button = QPushButton('&Import JSON…'); w.open_button.setShortcut('Ctrl+O'); w.open_button.clicked.connect(w.open_profile)

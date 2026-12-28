@@ -14,6 +14,18 @@ def execute_profile(profile, *, diagnostics_only=False, drive_realizations=None,
     views and leaves physics unpublished. An existing published run is refused
     before writes; this is an entry point, not an implicit reset/force API.
     """
+    from ..config.literature_profile import LiteratureProfile
+    from ..config.graph_literature import GraphLiteratureProfile
+    if isinstance(profile, (LiteratureProfile, GraphLiteratureProfile)):
+        if drive_realizations is not None or solver_diagnostic is not None or poisson_quantiles is not False:
+            raise PhysicsConfigurationError('LITERATURE: temporal receiver controls are not supported by a stationary model.')
+        if isinstance(profile, GraphLiteratureProfile):
+            from .graph_literature_execution import execute_graph_literature
+            if type(diagnostics_only) is not bool:
+                raise PhysicsConfigurationError('LITERATURE: diagnostics_only must be boolean.')
+            return execute_graph_literature(profile, diagnostics_only)
+        from .literature_execution import execute_literature_profile
+        return execute_literature_profile(profile, diagnostics_only=diagnostics_only)
     from ..config.run_profile import RunProfile
     if not isinstance(profile, RunProfile) or type(diagnostics_only) is not bool:
         raise PhysicsConfigurationError('LAB-006: a parsed RunProfile and boolean diagnostics_only are required.')
@@ -359,6 +371,9 @@ def plot_profile_sensing(result):
 def save_profile_results(directory, result):
     """Persist computed arrays, including complex IF/FFT, without invented curves."""
     import numpy as np
+    if result.get('measurement_mode') == 'literature':
+        from .literature_execution import save_literature_results
+        return save_literature_results(directory, result)
     if result.get('measurement_mode') == 'if_only':
         from .if_only import save_if_only_arrays
         return save_if_only_arrays(directory,result)

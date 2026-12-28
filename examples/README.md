@@ -1,5 +1,7 @@
 # Example profile map
 
+For readable profile names and a one-line explanation of what each curated input does, open the [run profile catalog](PROFILE_CATALOG.md). It distinguishes ordinary run profiles from research plans and provenance files.
+
 The local `ch3_source_profiles/README.md`, when present, records recovered inputs, differences between same-named versions and their SHA-256 provenance. Import a run profile JSON through the GUI. Research `design.json` files describe studies and have separate execution requirements.
 
 [Getting started](../README.md) · [Execution and outputs](../docs/usage.md) · [Scientific assumptions](../docs/README.md)
@@ -22,6 +24,8 @@ Each JSON run profile is an independent input. Preserve the original and edit a 
 | [noise013](noise013/), [noise014](noise014/) | IF-only signal/null runs and detection studies |
 | [noise015](noise015/), [noise016](noise016/), [noise018](noise018/) | Sampled sensitivity, detection numerics and operating-point/candidate studies |
 | [literature001](literature001/) | Literature-related profiles and a `manifest.json` defining comparison scope |
+| [literature002](literature002/) | Effective literature model with the Shi et al. (2021) theoretical spectrum and pole benchmark, reference implementation and validation workflow |
+| [literature003](literature003/) | Stationary optical graphs and thermal angle spectra; Su et al. (2025) exploratory candidates |
 
 The `literature001` manifest is a reference test input and must retain its provenance. A profile named after a paper alone cannot establish reproduction of its experiment. Profile parsers and executors define supported behavior.
 

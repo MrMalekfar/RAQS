@@ -37,10 +37,11 @@ def auxiliary_document(raw, source, repository):
             candidate = json.loads(existing.read_text(encoding='utf-8-sig'))
         except (OSError, ValueError):
             continue
-        if isinstance(candidate, dict) and 'fields' in candidate and 'mode' in candidate:
+        if isinstance(candidate, dict) and 'mode' in candidate and ('fields' in candidate or candidate['mode'] == 'literature'):
             profiles.append(existing.resolve())
     message = ('This JSON is a research design, manifest or evidence document, not a run profile. '
-               'A run profile must declare mode, fields and its atomic preparation/ladder. No automatic conversion was applied.')
+               'A sensor profile declares fields and atomic preparation; a literature profile declares an effective model and analyses. '
+               'No automatic conversion was applied.')
     if profiles:
         message += ' Use Choose Referenced Profile to open a declared input.'
     if missing:
@@ -58,14 +59,18 @@ def load_snapshot(raw):
 
 def parse_snapshot(raw):
     profile = load_snapshot(raw)
-    if profile.study is not None or profile.magnetic_core is not None:
+    if getattr(profile, 'study', None) is not None or getattr(profile, 'magnetic_core', None) is not None:
         raise ValueError('This prototype supports ordinary single profiles only; study and magnetic-core profiles are not executed.')
     return profile
 
 
+def profile_can_execute(profile):
+    return profile is not None and (profile.mode == 'literature' or profile.run_config is not None)
+
+
 def prepare_run(directory, raw, diagnostics):
     profile = parse_snapshot(raw)
-    if not diagnostics and profile.run_config is None:
+    if not diagnostics and not profile_can_execute(profile):
         raise ValueError('This profile has no sensing execution. Use Resolve Diagnostics or choose a sensing profile.')
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=False)

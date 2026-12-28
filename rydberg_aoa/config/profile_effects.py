@@ -121,8 +121,8 @@ class ProfileSpectrum:
 
     def __post_init__(self):
         if self.steady_state_backend is not None and (type(self.steady_state_backend) is not str
-                                                     or self.steady_state_backend not in ('direct', 'qutip')):
-            raise PhysicsConfigurationError('LAB-007: spectrum steady_state_backend must be direct or qutip.')
+                                                     or self.steady_state_backend not in ('direct', 'qutip', 'hermitian')):
+            raise PhysicsConfigurationError('LAB-007: spectrum steady_state_backend must be direct, qutip or hermitian.')
         if not isinstance(self.probe_offsets_mhz, tuple) or not self.probe_offsets_mhz:
             raise PhysicsConfigurationError('LAB-007: declare nonempty spectrum offsets [MHz].')
         object.__setattr__(self, 'probe_offsets_mhz', tuple(_real(v, 'spectrum offset [MHz]') for v in self.probe_offsets_mhz))

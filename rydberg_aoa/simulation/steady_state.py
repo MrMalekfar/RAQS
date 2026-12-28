@@ -43,11 +43,12 @@ from ..physics.lindblad.calculate_dephasing_rates import calculate_dephasing_rat
 from ..physics.lindblad.solve_steady_state_direct import (
     DetuningAffineSteadyState,
     solve_steady_state_direct,
+    solve_steady_state_hermitian,
 )
 
 
 # Steady-state backend seam (DOP-003S); optionally selected by the spectrum profile.
-_BACKENDS = ("qutip", "direct")
+_BACKENDS = ("qutip", "direct", "hermitian")
 
 
 def _steady_state_solve(H, c_ops, backend):
@@ -56,19 +57,23 @@ def _steady_state_solve(H, c_ops, backend):
     ``"qutip"`` → ``qutip.steadystate`` (reference backend, unchanged
     physics); ``"direct"`` → exact dense trace-constrained solve of the
     SAME Liouvillian (DOP-003S, ~40x faster per call).  Both solve the
-    identical master equation; the choice is a performance seam only.
+    identical master equation. The explicit ``"hermitian"`` backend uses
+    all stationarity equations in real Hermitian coordinates and requires
+    full numerical rank before returning a state.
 
-    NUM-SS-001: both branches pass their result through the SAME fail-loud
+    NUM-SS-001: every branch passes its result through the SAME fail-loud
     certification contract (``utils.validation.validate_steady_state``)
     before the state can reach coherence, transmission or any other
     consumer.  The ``"direct"`` branch is certified inside
     ``solve_steady_state_direct``, against the very Liouvillian it solved
-    (no second construction, no duplicate work); the ``"qutip"`` branch is
-    certified here.  Neither branch repairs, renormalizes or replaces a
+    (no second construction, no duplicate work); the ``"hermitian"`` branch
+    also certifies internally, and ``"qutip"`` is certified here. No branch repairs, renormalizes or replaces a
     rejected state (F05) — a rejection propagates unchanged.
     """
     if backend == "direct":
         return solve_steady_state_direct(H, c_ops)
+    if backend == "hermitian":
+        return solve_steady_state_hermitian(H, c_ops)
     if backend == "qutip":
         rho = steadystate(H, c_ops)
         # Stationarity is measured against the ORIGINAL Liouvillian of the

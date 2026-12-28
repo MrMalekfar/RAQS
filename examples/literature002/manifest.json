@@ -1,0 +1,55 @@
+{
+  "kind": "theoretical_equation_benchmark",
+  "profile": "shi2021.json",
+  "profile_sha256": "a858b8a3bb7dbc5926d23a17ca0abd594504f6e36a1fa93658e5254220d4d038",
+  "source": {
+    "authors": ["Meng Shi", "Yuechun Jiao", "Jianming Zhao"],
+    "title": "Pole analysis of EIT-AT spectrum with Rydberg atoms",
+    "journal": "Optics Express",
+    "version": "Vol. 29, Issue 23, pp. 37253–37261, 8 November 2021",
+    "doi": "10.1364/OE.440103",
+    "url": "https://laserspec.sxu.edu.cn/docs/2021-11/dee5c9a553394a0a9848db82c37d0287.pdf",
+    "retrieved": "2026-12-28 (online full-text PDF extraction)",
+    "source_pdf_sha256": null,
+    "source_access_note": "Primary-source full text inspected online; local PDF bytes unavailable for hashing. Raw data are unavailable publicly according to the Data Availability section."
+  },
+  "units": {
+    "rabi_and_detuning": "rad/us",
+    "population_decay": "1/us",
+    "normalized_coherence": "us/rad",
+    "reported_cyclic_frequency": "MHz"
+  },
+  "source_reported": {
+    "gamma2_over_2pi_mhz": 6.0,
+    "gamma3_over_2pi_mhz": 0.003,
+    "last_gamma_over_2pi_mhz": 0.002,
+    "omega_c_over_2pi_mhz": 6.0,
+    "fig2_omega_rf_over_2pi_mhz": 1.6,
+    "fig5_omega_rf_over_2pi_mhz": 8.0,
+    "fig5_fixed_detuning_over_2pi_mhz": 0.5,
+    "fig6_fixed_detuning_over_2pi_mhz": 0.2,
+    "fig7_fixed_detuning_over_2pi_mhz": -0.2,
+    "fig3_4_probe_coalescence_rabi_over_2pi_mhz": 0.88,
+    "fig3_4_coupling_coalescence_rabi_over_2pi_mhz": 0.86
+  },
+  "interpretations_and_study_choices": {
+    "last_decay_rate_interpreted_as": "Gamma4 (source repeats Gamma2 after Eq. (3))",
+    "weak_probe_rabi_over_2pi_mhz": 0.0001,
+    "weak_probe_control_rabis_over_2pi_mhz": [0.001, 0.01],
+    "hamiltonian_half_factor": "Inferred from the Rabi convention in Eq. (4) and independently checked against the three first-order ground-coherence equations.",
+    "scan_grids": "Declared numerical grids, not source digitization.",
+    "rf_decay": "Effective ladder-index jump per Eq. (3), not a claim about a physical spontaneous transition.",
+    "observable": "Complex rho12/Omega_p in RAQS convention, conjugate of the source Eq. (4); absorption proxy is its negative imaginary part."
+  },
+  "independent_equation_checks": {
+    "reference_implementation": "rydberg_aoa/analytical/shi2021.py",
+    "comparison_entry_point": "python -m rydberg_aoa.scripts.compare_shi2021",
+    "tests": "tests/test_shi2021_reference.py",
+    "coupling_coalescence_eq10_rabi_over_2pi_mhz": 3.0005,
+    "probe_coalescence_eq5": "At the stated parameters and resonant fixed detunings, the depressed cubic in imaginary detuning has strictly positive linear coefficient for all real RF drives. It cannot have the reported double real root.",
+    "acceptance_note": "Verify Eq. (4)–(5) against RAQS, including finite-probe convergence. Record the reported threshold discrepancy separately; the source parameters are fixed."
+  },
+  "published_curve_digitized": false,
+  "experimental_data_used": false,
+  "experimental_reproduction": false
+}

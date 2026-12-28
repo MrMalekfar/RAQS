@@ -96,6 +96,9 @@ def parse_run_profile(document):
     if not isinstance(document, dict):
         raise PhysicsConfigurationError('LAB-006: profile must be a JSON object.')
     mode = document.get('mode')
+    if mode == 'literature':
+        from .literature_profile import parse_literature_profile
+        return parse_literature_profile(document)
     version = document.get('schema_version')
     if type(version) is not int or version not in (1, 2):
         raise PhysicsConfigurationError('LAB-006: schema_version must be integer 1 or 2.')
@@ -105,7 +108,7 @@ def parse_run_profile(document):
     elif mode == 'prescribed':
         required = common | {'ladder', 'quantization_axis'}
     else:
-        raise PhysicsConfigurationError('LAB-006: explicit mode experimental or prescribed is required.')
+        raise PhysicsConfigurationError('LAB-006: explicit mode experimental, prescribed or literature is required.')
     if version == 2:
         required |= {'environment', 'spectrum', 'execution'}
     if 'atom' in document:
