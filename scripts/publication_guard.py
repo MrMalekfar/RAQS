@@ -72,6 +72,18 @@ def content_violations(data):
             yield f"possible {kind}"
 
 
+def verified_review(pages, owner, head):
+    """Require the repository owner's explicit review marker for this exact head."""
+    marker = f"guardrail-reviewed: {head}"
+    for page in pages:
+        for comment in page:
+            login = comment.get("user", {}).get("login", "")
+            if (login.lower() == owner.lower() and comment.get("author_association") == "OWNER"
+                    and marker in comment.get("body", "").splitlines()):
+                return True
+    return False
+
+
 def changed_entries(raw):
     fields = raw.decode("utf-8", errors="strict").split("\0")
     if fields[-1] != "" or (len(fields) - 1) % 2:
@@ -131,22 +143,31 @@ def main(argv=None):
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--scope", action="append", default=[], help="allowed issue path pattern; repeat")
     parser.add_argument("--review-ref", help="recorded authorization or review reference for protected paths")
+    parser.add_argument("--review-evidence", type=Path, help="paginated PR comment JSON for exact-head review")
+    parser.add_argument("--review-owner", help="repository owner login for review verification")
     args = parser.parse_args(argv)
     if not args.staged and not args.base:
         parser.error("choose --staged, --base, or both")
     if args.review_ref is not None and not args.review_ref.strip():
         parser.error("review reference must be nonempty")
+    if args.review_evidence and (args.review_ref or not args.review_owner or not args.base):
+        parser.error("CI review evidence requires --review-owner and --base, and cannot use --review-ref")
     try:
         policy = load_policy()
+        reviewed = bool(args.review_ref)
+        if args.review_evidence:
+            head = git("rev-parse", "--verify", "--end-of-options", args.head + "^{commit}").decode().strip()
+            with args.review_evidence.open(encoding="utf-8") as stream:
+                reviewed = verified_review(json.load(stream), args.review_owner, head)
         paths, violations = set(), []
         if args.staged:
             entries = changed_entries(git("diff", "--cached", "--name-status", "-z", "--no-renames"))
             affected, problems = check_entries(entries, policy, lambda path: git("show", ":" + path),
-                                               staged_mode, args.scope, bool(args.review_ref))
+                                               staged_mode, args.scope, reviewed)
             paths.update(affected)
             violations.extend(problems)
         if args.base:
-            affected, problems, count = check_range(args.base, args.head, policy, args.scope, bool(args.review_ref))
+            affected, problems, count = check_range(args.base, args.head, policy, args.scope, reviewed)
             paths.update(affected)
             violations.extend(problems)
             print(f"Outgoing commits inspected: {count}")

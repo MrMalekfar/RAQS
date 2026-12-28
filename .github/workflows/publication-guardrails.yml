@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
 permissions:
   contents: read
+  issues: read
 jobs:
   publication:
     name: Publication policy
@@ -23,10 +24,16 @@ jobs:
       - name: Inspect outgoing commits
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           REVIEWED: ${{ contains(github.event.pull_request.labels.*.name, 'guardrail-reviewed') }}
           PR: ${{ github.event.pull_request.number }}
+          OWNER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          args=(--base "$BASE")
-          if [[ "$REVIEWED" == "true" ]]; then args+=(--review-ref "PR-$PR"); fi
+          args=(--base "$BASE" --head "$HEAD_SHA")
+          if [[ "$REVIEWED" == "true" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --slurp > "$RUNNER_TEMP/raqs-review.json"
+            args+=(--review-evidence "$RUNNER_TEMP/raqs-review.json" --review-owner "$OWNER")
+          fi
           python scripts/publication_guard.py "${args[@]}"

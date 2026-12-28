@@ -9,7 +9,7 @@ apply to both human and AI-assisted contributions.
 3. Implement through the normal entry points. Preserve scientific assumptions, profile compatibility and reference values unless the issue explicitly authorizes a reviewed change.
 4. Run relevant tests and independent checks. Record commands, pass/fail/skip outcomes, numerical settings, input hashes, sources and limitations.
 5. Explicitly stage only classified public changes. Run `python scripts/publication_guard.py --staged`, then after committing run `python scripts/publication_guard.py --base origin/main`. Use repeated `--scope` patterns for the issue's allowed paths. For a protected path, use `--review-ref` with the authorized issue or review link. This flag is a recorded declaration; CI and the maintainer still review the actual changes. The path/content guard always applies.
-6. Open a draft PR using the template. The maintainer reviews scope, scientific evidence and required checks; protected changes receive the `guardrail-reviewed` label after review. Keep unfinished cases open.
+6. Open a draft PR using the template. The maintainer reviews scope, scientific evidence and required checks. For protected changes, the repository owner leaves a PR conversation comment containing the exact line `guardrail-reviewed: <full head SHA>` after reviewing that revision, then applies the `guardrail-reviewed` label. A new commit invalidates the old marker; renew the review and reapply the label to trigger CI. Keep unfinished cases open.
 
 Enable the committed pre-push hook for a development checkout after inspecting
 any existing hook configuration: `git config core.hooksPath .githooks`.
@@ -19,7 +19,7 @@ to its remote's tracked `main`. Set `RAQS_GUARD_REVIEW_REF` to the authorized
 issue/review for protected changes, and `RAQS_GUARD_PYTHON` to the intended
 Python interpreter if needed. Fetch the remote before pushing. Run the
 explicit staged check as well; the hook cannot protect an unreviewed index.
-CI still enforces the PR review label and policy.
+CI still enforces the PR review label, exact-head owner marker and policy.
 
 Curated public source, tests, profiles, documentation and packaging belong in the repository. Local outputs, thesis inputs, private research configurations and personal agent settings remain outside publication. Consult [publication policy](.github/publication-policy.json) and review all outgoing commits before push. Local checks cannot guarantee detection of all sensitive content.
 

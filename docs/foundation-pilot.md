@@ -37,7 +37,9 @@ Both hash conventions are now recorded without changing the JSON model values.
 - Remote PR CI, installed Windows smoke tests and protected branch checks.
 - Independent review of the guardrail implementation and scientific evidence;
   maintainer approval before merging and publishing a stable release.
-- Project board views, issue import and automation verification.
+- Project automation and remaining custom status fields. The RAQS Roadmap
+  project has all 17 initial issues, a table grouped by milestone with labels,
+  a status board and a timeline view with a target date field.
 
 This pilot is incomplete until the pending checks and reviews are recorded.
 It does not establish additional experimental validation.
