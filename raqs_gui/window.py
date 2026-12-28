@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QFileDialog, QMainWindow, QMessageBox, QPlainText
 
 from rydberg_aoa.exceptions import PhysicsConfigurationError
 
-from .jobs import auxiliary_document, load_snapshot, parse_snapshot, prepare_run, read_result, write_json
+from .jobs import auxiliary_document, load_snapshot, parse_snapshot, prepare_run, profile_can_execute, read_result, write_json
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,21 +81,29 @@ class MainWindow(QMainWindow):
         self.copy_button.setEnabled(self.raw is not None and not self.active)
         self.diagnostic_button.setEnabled(self.raw is not None and not self.active and not self.reading and self.execution_error is None)
         self.reload_button.setEnabled(self.source is not None and not self.active)
-        self.sensing_button.setEnabled(self.profile is not None and self.profile.run_config is not None and not self.active and not self.reading and self.execution_error is None)
+        literature = self.profile is not None and self.profile.mode == 'literature'
+        literature_draft = literature or bool(self.editor.document and self.editor.document.get('mode') == 'literature')
+        for control in (self.add_option_button, self.remove_option_button):
+            control.setEnabled(not self.active and not literature_draft)
+        can_execute = profile_can_execute(self.profile)
+        self.sensing_button.setEnabled(can_execute and not self.active and not self.reading and self.execution_error is None)
+        self.sensing_button.setText('Run Spectrum' if literature else 'Start Calculation')
         reason = ('A saved result is being verified; wait for verification.' if self.reading else 'A calculation is already running.' if self.active else
                   self.execution_error or ('Correct the invalid profile inputs.' if self.raw is None else ''))
-        self.diagnostic_button.setToolTip(reason or 'Resolve the declared atomic physics without sensing.')
-        self.sensing_button.setToolTip(reason or ('Run the current measurement profile.' if self.profile and self.profile.run_config else 'This profile has no sensing execution; use Run Diagnostics.'))
+        self.diagnostic_button.setToolTip(reason or ('Inspect the declared literature model.' if literature else 'Resolve the declared atomic physics without sensing.'))
+        self.sensing_button.setToolTip(reason or ('Run the declared stationary analyses.' if literature else 'Run the current measurement profile.' if can_execute else 'This profile has no sensing execution; use Run Diagnostics.'))
         if self.active and self.stop_requested:
             state = 'Stopping · waiting for the owned process group to exit. Partial output will not be accepted.'
         elif self.active:
             state = 'Running · input snapshot locked. You can inspect the monitor; configuration is disabled until completion.'
         elif reason:
             state = 'Not runnable · ' + reason
-        elif self.profile and self.profile.run_config is None:
+        elif self.profile and not can_execute:
             state = 'Parsed · diagnostics ready. No sensing execution is declared; choose a calculation template to run sensing.'
         elif self.current_result_matches_draft:
             state = 'Executed / resolved · the displayed verified result matches the current input snapshot.'
+        elif literature:
+            state = 'Parsed · ready for stationary literature analyses or diagnostics.'
         else:
             receiver = self.profile.measurement.mode if self.profile and self.profile.measurement else 'aoa'
             state = f'Parsed · ready for {receiver.upper()} calculation or diagnostics. Physical resolution has not yet been performed for this draft.'
@@ -138,7 +146,9 @@ class MainWindow(QMainWindow):
     def refresh_profile_label(self):
         name = self.source.name if self.source else self.template_name
         state = 'Unsaved edits' if self.dirty else 'Saved' if self.source else 'Template'
-        if self.profile:
+        if self.profile and self.profile.mode == 'literature':
+            context = 'literature · effective model'
+        elif self.profile:
             species = self.profile.atom.species if self.profile.atom else 'Rb85 (default)'
             context = f'{self.profile.mode} · {species}'
         else:
@@ -157,7 +167,7 @@ class MainWindow(QMainWindow):
             profile = None if auxiliary else load_snapshot(raw)
             document = json.loads(preview)
             execution_error = None
-            if profile and (profile.study is not None or profile.magnetic_core is not None):
+            if profile and (getattr(profile, 'study', None) is not None or getattr(profile, 'magnetic_core', None) is not None):
                 try:
                     parse_snapshot(raw)
                 except ValueError as exc:
@@ -186,7 +196,8 @@ class MainWindow(QMainWindow):
             self.message(message)
         else:
             self.editor.load_document(document)
-            self.profile_context = f'{profile.mode} · {profile.atom.species if profile.atom else "Rb85 (default)"}'
+            self.profile_context = ('literature · effective model' if profile.mode == 'literature' else
+                                    f'{profile.mode} · {profile.atom.species if profile.atom else "Rb85 (default)"}')
             self.message(f'Profile loaded for editing. Execution unavailable: {execution_error}' if execution_error
                          else 'Profile loaded. Edit inputs, then save a copy or run.')
         self.refresh_profile_label()
@@ -219,13 +230,14 @@ class MainWindow(QMainWindow):
             self.profile = load_snapshot(raw)
             self.raw = raw
             self.message('Inputs validated by the profile parser. Unsaved changes will be included in the next run snapshot.')
-            if self.profile.study is not None or self.profile.magnetic_core is not None:
+            if getattr(self.profile, 'study', None) is not None or getattr(self.profile, 'magnetic_core', None) is not None:
                 try:
                     parse_snapshot(raw)
                 except ValueError as exc:
                     self.execution_error = str(exc)
                     self.message(f'Valid editable profile; execution unavailable: {exc}')
-            self.profile_context = f'{self.profile.mode} · {self.profile.atom.species if self.profile.atom else "Rb85 (default)"}'
+            self.profile_context = ('literature · effective model' if self.profile.mode == 'literature' else
+                                    f'{self.profile.mode} · {self.profile.atom.species if self.profile.atom else "Rb85 (default)"}')
         except Exception as exc:
             if raw is None:
                 self.profile_text.setPlainText('Draft is not executable. Correct the inputs.\n' + str(exc))
@@ -586,6 +598,14 @@ class MainWindow(QMainWindow):
                 rows.extend((('Input azimuth [deg]', sensing.get('true_aoa_deg')), ('Estimated azimuth [deg]', sensing.get('estimated_aoa_deg'))))
         for key in ('optical_energy_convention', 'decay_rate_basis', 'noise_status', 'noise_included', 'zeeman_included', 'doppler_ensemble_included', 'temporal_doppler_ensemble_included', 'prepared_single_channel_assumption'):
             if key in report: rows.append((key.replace('_', ' ').capitalize(), report[key]))
+        if report.get('mode') == 'literature':
+            analyses = report.get('analyses', [])
+            summary = ('Diagnostics · literature model' if report['diagnostics_only'] else
+                       f'Literature · {len(analyses)} stationary analyses')
+            rows = [('Mode', 'Literature'), ('Source', report['source']['title']),
+                    ('Completed analyses', len(analyses)),
+                    ('Certified stationary states', sum(row.get('stationary_states_certified', 0) for row in analyses)),
+                    ('Model scope', report['scope'])]
         rows.extend((('Output verification', 'Required artifacts match the manifest hashes'),
                      ('Scientific scope', 'Simulation result; no experimental validation is inferred')))
         # Prepare the display before replacing the current result.

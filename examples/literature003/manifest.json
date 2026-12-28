@@ -1,0 +1,68 @@
+{
+  "kind": "exploratory_experimental_benchmark_candidates",
+  "source": {
+    "title": "Two-photon Rydberg EIT resonances in non-collinear beam configurations",
+    "authors": [
+      "Kevin Su",
+      "Rob Behary",
+      "Seth Aubin",
+      "Eugeniy E. Mikhailov",
+      "Irina Novikova"
+    ],
+    "journal": "JOSA B 42, 757-762 (2025)",
+    "doi": "10.1364/JOSAB.550937",
+    "author_manuscript_url": "https://saaubi.people.wm.edu/ResearchGroup/AubinPapers/JOSAB_2025.pdf",
+    "accessed_version": "author manuscript compiled December 2, 2024; final journal metadata",
+    "raw_experimental_data": "not publicly available according to publisher; no data received",
+    "source_pdf_hash": null,
+    "hash_limitation": "Inspected accessible manuscript text; original PDF bytes unavailable."
+  },
+  "unit_convention": {
+    "frequency": "rad/us",
+    "population_rate": "1/us",
+    "angle": "degrees",
+    "temperature": "K",
+    "dipole": "C m"
+  },
+  "profiles": [
+    {
+      "file": "su2025_main_peak.json",
+      "sha256": "9fc102bda623cb11794be6b6905bdbaff29317f156d3585b06e42e32ac95909c",
+      "model": "main 45D5/2 branch only"
+    },
+    {
+      "file": "su2025_branched_candidate.json",
+      "sha256": "9bd23a1bf08b2ca2455322d82e32f5a1e3c25706f521112a4e4ab406ea2adee7",
+      "model": "two optical fine-structure branches with illustrative secondary Rabi"
+    },
+    {
+      "file": "su2025_branched_control.json",
+      "sha256": "649929da143378c7e34732351258f387fb381f4d728beaa404311d6636790bc3",
+      "model": "same candidate at 5 and 175 degrees only; execution control"
+    }
+  ],
+  "source_observations": [
+    {
+      "location": "Fig. 2 discussion, manuscript page 4",
+      "angle_deg": 0,
+      "observable": "main peak FWHM",
+      "approximate_value": 10,
+      "units": "MHz"
+    },
+    {
+      "location": "Fig. 2 discussion, manuscript page 4",
+      "angle_deg": 180,
+      "observable": "main peak FWHM",
+      "approximate_value": 30,
+      "units": "MHz"
+    },
+    {
+      "location": "Fig. 2 discussion, manuscript page 4",
+      "angle_deg": 180,
+      "observable": "relative main peak height, normalized to counter-propagation",
+      "approximate_value": 0.3,
+      "units": "dimensionless"
+    }
+  ],
+  "acceptance_scope": "Numerical convergence and independent model verification. Rounded source text anchors permit exploratory comparison only. No experimental tolerance or pass criterion is inferred."
+}

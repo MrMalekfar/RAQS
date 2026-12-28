@@ -1,0 +1,127 @@
+{
+  "schema_version": 3,
+  "mode": "literature",
+  "source": {
+    "title": "Two-photon Rydberg EIT resonances in non-collinear beam configurations",
+    "doi": "10.1364/JOSAB.550937",
+    "url": "https://saaubi.people.wm.edu/ResearchGroup/AubinPapers/JOSAB_2025.pdf",
+    "locations": [
+      "Author manuscript compiled December 2, 2024, Fig. 1–2 and Eq. (1)–(3), model discussion on page 4; journal JOSAB 42, 757–762 (2025)."
+    ],
+    "assumptions": [
+      "Exploratory main-peak model using the reported effective Rabi frequencies, population decay rates interpreted as 2pi times the stated MHz values, and no additional linewidth or transit. The 45D3/2 state is omitted in this main-peak control; it is not a reproduction of the complete source model.",
+      "Effective probe dipole 1.21199271809e-29 C m inferred from the reported probe Rabi, 70 uW and uniform 0.6 mm diameter beam. This is an assumption, not a dipole measurement or ARC channel assignment.",
+      "The source walks from counter-propagation at phi=0 to co-propagation at phi=180 degrees. Probe is along +z; coupling angle relative to +z is 180-phi, satisfying the source longitudinal Doppler sign. The transverse sign is a coordinate choice.",
+      "The overlap approximation scales density, as the source model describes. Peak height is baseline-subtracted transmission; widths are interpolated half-height crossings. Numerical acceptance concerns convergence only. Raw experimental data are unavailable."
+    ]
+  },
+  "model": {
+    "state_labels": [
+      "85Rb 5S1/2 F=3",
+      "85Rb 5P3/2 effective",
+      "85Rb 45D5/2 effective"
+    ],
+    "fields": {
+      "probe": {
+        "detuning_rad_per_us": 0.0,
+        "wavelength_m": 7.8e-07,
+        "direction_deg": 0.0,
+        "angle_multiplier": 0.0
+      },
+      "coupling": {
+        "detuning_rad_per_us": 0.0,
+        "wavelength_m": 4.8e-07,
+        "direction_deg": 180.0,
+        "angle_multiplier": -1.0
+      }
+    },
+    "drives": [
+      {
+        "name": "probe",
+        "source": 1,
+        "target": 2,
+        "field": "probe",
+        "rabi_rad_per_us": 49.637163926718735,
+        "phase_rad": 0.0,
+        "detuning_offset_rad_per_us": 0.0
+      },
+      {
+        "name": "coupling_main",
+        "source": 2,
+        "target": 3,
+        "field": "coupling",
+        "rabi_rad_per_us": 7.5398223686155035,
+        "phase_rad": 0.0,
+        "detuning_offset_rad_per_us": 0.0
+      }
+    ],
+    "population_jumps": [
+      {
+        "source": 2,
+        "target": 1,
+        "rate_per_us": 37.69911184307752
+      },
+      {
+        "source": 3,
+        "target": 2,
+        "rate_per_us": 0.006283185307179587
+      }
+    ],
+    "dephasing_rates_per_us": [
+      0.0,
+      0.0
+    ],
+    "transit_rate_per_us": 0.0,
+    "probe_drive": "probe",
+    "optical_readout": {
+      "density_m3": 8.5e+16,
+      "dipole_c_m": 1.2119927180900425e-29,
+      "path_length_m": 0.025,
+      "overlap": {
+        "kind": "equal_cylinders",
+        "field": "coupling",
+        "diameter_m": 0.0006,
+        "application": "density"
+      }
+    }
+  },
+  "analyses": [
+    {
+      "name": "main_peak_angle_scan",
+      "kind": "angle_spectrum",
+      "scan_field": "coupling",
+      "angles_deg": [
+        0.0,
+        2.0,
+        5.0,
+        175.0,
+        178.0,
+        180.0
+      ],
+      "scan_rad_per_us": {
+        "start": -1130.9733552923256,
+        "stop": 1130.9733552923256,
+        "count": 181
+      },
+      "peak_window_rad_per_us": [
+        -753.9822368615503,
+        753.9822368615503
+      ],
+      "reference_drives_off": [
+        "coupling_main"
+      ],
+      "quadrature": {
+        "method": "convolution",
+        "temperature_k": 310.15,
+        "atom_mass_kg": 1.4099934427186933e-25,
+        "n_sigma": 6.0,
+        "velocity_scale_ms": 3.0,
+        "initial_nodes": 129,
+        "max_refinements": 5,
+        "coherence_atol": 2e-07,
+        "coherence_rtol": 0.002,
+        "metric_rtol": 0.03
+      }
+    }
+  ]
+}

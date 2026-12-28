@@ -144,6 +144,9 @@ def create_profile_figures(report, result):
     Optional spectra are omitted when not computed. A search-free method gets
     a result panel in fig_aoa_spectrum, explicitly without an angular curve.
     """
+    if result is not None and result.get('measurement_mode') == 'literature':
+        from .literature_figures import create_literature_figures
+        return create_literature_figures(report, result)
     if result is not None and result.get('measurement_mode') == 'if_only':
         from .if_only_figures import create_if_only_figures
         return create_if_only_figures(report,result)

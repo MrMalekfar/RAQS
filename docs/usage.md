@@ -8,6 +8,8 @@
 
 In `prescribed` mode you declare the ladder. In `experimental` mode the channel is selected from RF, preparation and bounds. Values in `proposed_wavelengths_nm_not_applied` are proposals. A filename containing `reference` can have large optical detuning, as in `prescribed_reference`.
 
+Schema 2 also supports `mode: "literature"`, an independent effective four-state model for stationary spectra and weak-probe pole analyses. Its declarations, observable units, solver diagnostics and run comparison workflow are described in [literature reproduction](literature.md). It uses the same Hamiltonian builder and density certification without requiring physical preparation or optical receiver data. Schema 3 adds stationary optical graphs, thermal angular spectra, overlap and transmission readout with independent velocity/spectral convergence, and uncertainty-aware angle comparisons. It uses the same CLI profile entry point.
+
 The [main README](../README.md) contains verified starting commands. `--diagnostics-only` skips ordinary sensing workers and DoA and is rejected for studies. Specialized diagnostics may still perform numerical work. `--no-plots` disables CLI figure generation/display. Supply `--output-dir` to save artifacts. Library messages may accompany the printed report on stdout.
 
 ## Reading a result

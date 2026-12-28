@@ -1,0 +1,83 @@
+# Literature reproduction and comparison
+
+RAQS supports an independent schema-2 `literature` profile for published effective four-state ladder models. The same coherent Hamiltonian, population collapse operators, transit reset and density-matrix certification are used by the stationary calculation. Literature declarations are local to the calculation and require no ARC initialization. The ordinary `prescribed` and `experimental` profiles retain their prepared-channel and energy-direction contracts.
+
+The first reference is [Shi, Jiao and Zhao (2021)](../examples/literature002/README.md), a theoretical study of EIT–AT spectra and complex detuning poles. Its source, interpreted parameters, sampling assumptions, equation oracle and source discrepancies are documented in the benchmark manifest.
+
+## Profile declaration
+
+Import [the Shi profile](../examples/literature002/shi2021.json) in the desktop GUI or choose the Literature template. `Run Spectrum` computes the declared analyses. To edit composite analyses and jumps in the GUI, use Advanced structure. `Run Diagnostics` inspects the declarations without executing the scans.
+
+The command-line workflow from the repository root uses the existing profile entry point and a fresh output directory.
+
+```powershell
+python main.py --profile examples/literature002/shi2021.json --output-dir outputs/shi2021
+python -m rydberg_aoa.scripts.compare_shi2021 outputs/shi2021 --output outputs/shi2021-comparison.json --figure-dir outputs/shi2021-figures
+```
+
+Add `--no-plots` to the first command for an arrays-only calculation. The comparison command verifies the completed receipt, reconstructs the source equation independently and reports whether the numerical acceptance criteria pass. The independent density checks apply the source master equation directly to the saved density matrices. Choose a new run directory for subsequent executions.
+
+Every literature profile contains the following sections.
+
+| Field | Declaration |
+| --- | --- |
+| `schema_version`, `mode` | `2`, `"literature"` |
+| `source` | Title, DOI, URL, source locations and explicit assumptions |
+| `model.state_labels` | Four distinct labels in ladder order, ground first |
+| `model.rabi_rad_per_us` | Real nonnegative angular drives, with `probe`, `coupling`, `rf` keys |
+| `model.detunings_rad_per_us` | Signed angular detunings, same three keys |
+| `model.population_jumps` | Directed one-based `source`, `target` and `rate_per_us` triples |
+| `model.dephasing_rates_per_us` | Nonnegative projector coefficients for states 2, 3 and 4 |
+| `model.transit_rate_per_us` | Nonnegative Markov reset rate |
+| `model.rf_detuning_sign` | Explicit `+1` or `-1` for the RF term of the fourth diagonal |
+| `analyses` | Named stationary spectra or weak-probe pole sweeps |
+
+Each population jump has collapse operator `sqrt(rate_per_us) |target><source|`. The directed rate convention is independent of the coherent RF detuning sign. Effective transitions may represent source-specific phenomenology. Their interpretation belongs in `source.assumptions`. The model uses `H/ℏ` in rad/µs, with cumulative detuning diagonal and real nearest-neighbor interaction `−Ω/2`. The physical ARC route continues to resolve actual RF energy orientation from the atomic declaration.
+
+Time is in µs. Convert cyclic MHz to angular rad/µs by multiplying by `2π`. Event rates in s⁻¹ are divided by `10⁶`. A reported effective decay rate expressed as `2π × f` is evaluated as that rate before conversion. A projector coefficient `γ` causes coherence damping `γ/2` for pairs with one state in the projector. The separate transit-reset term replenishes the ground state.
+
+## Analyses and numerical evidence
+
+A spectrum analysis declares `name`, `kind: "spectrum"`, `axis`, `backend`, one scan grid and `overrides_rad_per_us`. The axis and override names are `probe_detuning`, `coupling_detuning`, `rf_detuning`, `probe_rabi`, `coupling_rabi`, or `rf_rabi`. A grid can be `values_rad_per_us` or a `scan_rad_per_us` object containing `start`, `stop`, `count`. Values are absolute, in rad/µs. Overrides replace base values for the named analysis. To select RF off, set `rf_rabi` to exactly zero in an override. The effective probe drive must be positive for spectra because normalized coherence divides by it.
+
+The `direct` and `qutip` backends solve the same Lindblad equations. The optional `hermitian` backend uses a real Hermitian-coordinate, trace-augmented least-squares system. It requires full numerical rank. Rank and conditioning use a machine-precision SVD diagnostic. A rank-deficient or unresolved stationary system fails explicitly. Every density state is checked against the unchanged `NUM-SS-001` trace, Hermiticity, positivity and stationarity bounds. The ordinary sensor spectrum also accepts the explicit `steady_state_backend: "hermitian"` selection. Its existing default backend choices are preserved.
+
+A pole analysis declares `kind: "poles"`, `axis: "rf_rabi"`, and `pole_axis` of `probe_detuning` or `coupling_detuning`, along with its grid and overrides. The coherent probe is exactly zero in the ground-prepared linearization. RAQS extracts the closed ground-to-excited coherence block of the declared Liouvillian and computes the generalized eigenvalues of its affine detuning dependence. This requires a stationary ground population at zero probe. The roots are complex denominator roots and can include removable poles. Their order has no persistent branch identity.
+
+The raw arrays in `simulation_arrays.npz` use `analysis_name__array_name` keys. Spectrum arrays include the scanned values, actual Rabi frequencies and detunings, complete density matrices, complex `coherence_rho12`, normalized coherence, `absorption_per_rabi`, numerical rank, smallest singular value, rank threshold, condition number and density validation metrics. RAQS defines `coherence_rho12 = Tr(|2><1| rho) = rho[0,1]`. Absorption per Rabi is `-Im(rho[0,1]/Omega_p)` in µs/rad. This is a relative theoretical optical response; calculating calibrated susceptibility, transmission or detector current requires a physical optical model. Pole arrays store complex `poles_rad_per_us`. Plots express angular axes and poles as cyclic MHz. The run report also records SHA-256 hashes of the model, configuration, integration and certification implementation files.
+
+## Independent reference comparison
+
+Reference adapters can evaluate analytic formulas on the saved input grid. `compare_shi2021` is one such adapter. For other papers with an available aligned numeric reference, the general `compare_literature` command also accepts a separate JSON data file. This file must declare:
+
+- `schema_version: 1` and `source` with `title`, `location`, `method` identifying the original data or equations and extraction procedure.
+- `analysis` matching the run's named analysis and `axis_rad_per_us` matching its exact declared grid.
+- `observable` of `coherence_rho12`, `normalized_coherence_rho12`, `absorption_per_rabi` or `poles_rad_per_us`, with `value_units` of `dimensionless`, `us/rad`, `us/rad` or `rad/us` respectively.
+- `values` as a numeric array for absorption, or an object with equal-shaped `real` and `imag` arrays for complex observations. Pole arrays have one row per scan point.
+- Explicit finite nonnegative `atol` and `rtol` in the reference comparison convention.
+
+The optional comparison report records the reference JSON SHA-256, verified run hashes, the absolute pointwise threshold test, max error, RMSE and error relative to the reference peak. Grid matching, units and complex root matching are checked explicitly. Interpolation or normalization must be declared and performed in the reference preparation if required by the source.
+
+The comparison command syntax is `python -m rydberg_aoa.scripts.compare_literature RUN_DIRECTORY REFERENCE_JSON --output COMPARISON_JSON`. Store comparison outputs outside the completed run and reference file. It exits with status 1 when the numeric acceptance criterion fails.
+
+When a paper reports a contradictory value, retain both the literal source declaration and the independently calculated result in the benchmark evidence. Agreement with a theoretical reference verifies the model implementation. Agreement with an experiment requires measured data, matched apparatus and appropriate uncertainties.
+
+## Schema 3: stationary graphs, optical geometry and temperature
+
+Schema 3 is an additional `mode: "literature"` contract. Schema 2 retains its original stationary four-state spectra and poles. The laboratory and prescribed routes retain the canonical RAQS chain. The new schema supports a rooted tree of effective states with one coherent parent per excited state, including optical branches. Closed coherent loops and time-dependent or reflected multiple drives on the same transition require a different rotating-frame model.
+
+The [Su candidates](../examples/literature003/README.md) illustrate the declaration. `model.fields` declares an angular detuning, wavelength, direction from +z, and a multiplier of the scanned angle for each drive field. All drives sharing a field share its detuning and Doppler shift. Each `model.drives` entry declares a unique name, one-based source/target, field, Rabi amplitude, phase and fixed angular detuning offset. The state indices are ordered with each parent before its child. In the RAQS sign convention, the diagonal of a child equals its parent's diagonal plus the field detuning plus the edge offset. The matrix element `H[target,source]` is `-Omega*exp(i*phase)/2`, in rad/µs, with its Hermitian adjoint. Population jumps, projector dephasing and transit reset retain the schema-2 rate conventions and support the declared basis size. `model.probe_drive` identifies the observed ground-state transition and provides its normalization and optical field.
+
+An `angle_spectrum` analysis specifies `scan_field`, an increasing uniform `scan_rad_per_us` detuning grid, `angles_deg`, an interior `peak_window_rad_per_us`, and `reference_drives_off` (non-probe drives disabled for the optical baseline). All other fields retain their declared detunings. The field direction is `direction_deg + angle_multiplier*angle`. With probe along +z and coupling direction `180-angle`, 0° is counter-propagation and 180° is co-propagation. Wavevectors enter as `Delta_f(v) = Delta_f - k_f·v` and are converted from rad/s to rad/µs once.
+
+The thermal controls are declared in `quadrature`. `temperature_k` and `atom_mass_kg` define the Maxwell standard deviation `sqrt(k_B*T/m)` in each Cartesian direction. The finite domain is `±n_sigma` standard deviations, with normalized quadrature weights; the omitted one-dimensional Gaussian probability is `erfc(n_sigma/sqrt(2))`. A sinh velocity grid with explicitly declared `velocity_scale_ms` resolves near-resonance structure. `initial_nodes` is odd. The `tensor` method integrates both Cartesian components directly. The `convolution` method applies when transverse Doppler shifts affect only the scanned field. It computes the longitudinal average on a padded detuning grid and convolves that complex coherence with Gaussian transverse bin probabilities. The formulas commute with linear ensemble averaging. Both methods check successive velocity and spectral-grid refinements independently against `coherence_atol + coherence_rtol*max(abs(coherence))` and `metric_rtol` for peak height and FWHM. `max_refinements` bounds each refinement loop. A failed gate raises a calculation error. Zero temperature is the stationary zero-velocity limit.
+
+The graph solver builds the Liouvillian from the declared Hamiltonian and collapse matrices, then expresses it in an orthonormal Hermitian basis. It replaces the ground population equation by a scaled trace-one equation. The batch solver checks the numerical rank of each constrained system and certifies the original generator residual (including its imaginary component), trace, Hermiticity and positivity using the existing NUM-SS-001 tolerances. It does not repair states. Tests compare this route with an independently assembled matrix Lindblad action and QuTiP.
+
+`optical_readout` declares density, effective probe dipole in C m, and path length. The probe phase is removed from the normalized coherence. The complex susceptibility uses the SI conversion `chi=-2*N*mu^2/(epsilon_0*hbar*1e6) * rho_probe/Omega_probe` (Omega in rad/µs). A single Beer-Lambert exponent gives transmission after the coherent thermal average. Optional `overlap.kind: "equal_cylinders"` models two finite identical circular cylinders crossing centrally with the declared diameter and path length. `application: "density"` scales the entire optical density by the overlap fraction, as in the Su manuscript's approximation. `application: "interaction_path"` instead combines the EIT susceptibility over the overlap fraction and the reference susceptibility over the remaining fraction. `kind: "none"` uses the full optical path. The overlap calculation integrates the intersection of rotated rectangular sections through the circular cross-section. It does not implement Gaussian beam propagation.
+
+The EIT contrast is transmission minus reference transmission at the same angle and detuning. The maximum in the declared window sets the height; the nearest interpolated half-height crossings define FWHM. Missing crossings and a maximum at the edge of the peak window are calculation errors. Reported relative height is divided by the first declared angle's height, and the spectral merit is relative height divided by FWHM in MHz. The output contains each refined detuning grid and its complex coherence, susceptibility, transmissions and contrast under `angle_<index>_refined_*`, along with the common declared grid for plotting. The `axis_deg`, `peak_height`, `relative_peak_height`, `fwhm_mhz`, `peak_center_mhz`, `overlap_fraction` and `spectral_merit_per_mhz` arrays are indexed in declared angle order. The receipt includes separate velocity and spectral convergence histories.
+
+### Experimental angle reference
+
+The existing `compare_literature` CLI also accepts reference schema 2 for a completed schema-3 run. Declare `source` (`title`, `location`, `method`), `analysis`, `observable`, `value_units`, `axis_deg`, `values`, `value_uncertainty`, `angle_uncertainty_deg`, `normalization_angle_deg`, `max_interpolation_gap_deg`, `uncertainty_multiplier`, `atol` and `rtol`. The supported observables and units are peak/relative peak height or overlap fraction (dimensionless), FWHM and peak center (MHz), and spectral merit (1/MHz). Units and normalization angle must match. The comparison linearly interpolates the saved angle curve and rejects extrapolation, including the full angle uncertainty interval. The declared maximum interpolation gap prevents comparisons across widely separated angle groups. It reports nominal residuals and the distance from the reference value to the range of the interpolated curve within `uncertainty_multiplier * angle_uncertainty_deg`. The declared value budget is `atol + rtol*abs(reference) + uncertainty_multiplier*value_uncertainty`. Passing this criterion establishes agreement only with the supplied reference and its declared uncertainty convention.

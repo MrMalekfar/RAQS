@@ -45,6 +45,8 @@ The installer is written to `outputs/windows-installer/RAQS-Setup.exe`. This wor
 
 Use the Cs133 IF-only template for a single-path IF example. The summary explicitly says DoA was not requested. For a prescribed diagnostics-only template, calculation is disabled because no sensing execution is declared; diagnostics remains available.
 
+Use the Literature · Shi 2021 template for effective four-state stationary spectra and pole studies. Its Run Spectrum action executes the requested analyses, and Diagnostics inspects the declaration. The effective model has its own source, rates, units and scan definitions. Advanced structure edits the directed jumps, assumptions and individual analyses. The summary identifies the source and certified stationary states. The Literature · Su 2025 (candidate) template loads a schema-3 thermal angle spectrum. Import the four-state branched JSON to study the second optical branch; Advanced structure edits graph drives, scan angles and quadrature controls. See [literature reproduction](literature.md) for quantitative reference comparisons.
+
 ## Configuration and optional effects
 
 The section list organizes fields by scientific task. Values accept decimal/scientific notation without display rounding entering the run data. Labels distinguish F/mF from j/mJ and show declared units. Numeric syntax errors appear beside their control; scientific incompatibilities are reported by the core parser in the visible message and eligibility area.
@@ -55,7 +57,7 @@ Numeric matrices support Duplicate row and Remove row. Vectors support Duplicate
 
 Profile schema 2 can declare no spectrum or environment. A prescribed diagnostics profile can declare no temporal execution. The profile version is shown as contract information. For noise schema 4, each configured source has an Enabled / Disabled control. The readout model and its required parameters can be replaced together through an explicit preset or Advanced Structure. The core parser validates the combination before a run.
 
-If atom is absent, the form shows the effective legacy species/fraction without silently adding an atom block. Intentionally changing it makes the declaration explicit. Changing species never retunes fields or rewrites the prepared channel.
+For sensor profiles, if atom is absent, the form shows the effective legacy species/fraction without silently adding an atom block. Intentionally changing it makes the declaration explicit. Changing species never retunes fields or rewrites the prepared channel. Literature profiles define effective states directly.
 
 Save As creates a new file and refuses an existing destination. An untouched import retains its original bytes. After editing, serialization may change whitespace but preserves unedited data. Reload, replacement and closing protect unsaved edits with a discard/cancel prompt. The live JSON is an inspector, not a separate competing editor.
 

@@ -12,7 +12,9 @@ from PySide6.QtWidgets import (
 
 def unit_for(path):
     name = next((part for part in reversed(path) if isinstance(part, str)), '')
-    for suffix, unit in (('_per_us', '1/us'), ('_mhz', 'MHz'), ('_hz', 'Hz'),
+    if any(part in ('rabi_rad_per_us', 'detunings_rad_per_us', 'overrides_rad_per_us', 'scan_rad_per_us') for part in path):
+        return '' if name == 'count' else 'rad/us'
+    for suffix, unit in (('_rad_per_us', 'rad/us'), ('_per_us', '1/us'), ('_mhz', 'MHz'), ('_hz', 'Hz'),
                          ('_nm', 'nm'), ('_mw', 'mW'), ('_mm', 'mm'),
                          ('_us', 'us'), ('_deg', 'deg'), ('_m', 'm'),
                          ('_k', 'K'), ('_vm', 'V/m')):
@@ -94,7 +96,7 @@ class ProfileEditor(QWidget):
                     ('probe', 'Probe laser'), ('coupling', 'Coupling laser'), ('lo', 'RF local oscillator'), ('signal', 'RF signal')))
             elif isinstance(value, (dict, list)):
                 sections.append((key, (key,), value))
-        if 'atom' not in document:
+        if 'atom' not in document and document.get('mode') != 'literature':
             from rydberg_aoa.config.atom_species import LEGACY_ATOM
             self.default_atom = {'species': LEGACY_ATOM.species, 'isotope_fraction': LEGACY_ATOM.isotope_fraction}
             sections.append(('atom', ('atom',), self.default_atom))

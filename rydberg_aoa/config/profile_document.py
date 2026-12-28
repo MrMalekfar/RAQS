@@ -41,6 +41,9 @@ def profile_document(profile):
     profiles contain uniform time/DoA grids; unsupported programmatic grids
     fail rather than being changed during persistence.
     """
+    if getattr(profile, 'mode', None) == 'literature':
+        from .literature_profile import literature_profile_document
+        return literature_profile_document(profile)
     version = profile.schema_version
     data = {'schema_version': version, 'mode': profile.mode,
             'fields': {k: asdict(getattr(profile,k)) for k in ('probe','coupling','lo','signal')},

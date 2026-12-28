@@ -36,6 +36,10 @@ the constraint and corrupts the solution.
 Fail-loud contract: a singular (or otherwise unsolvable) constrained
 system raises ``np.linalg.LinAlgError`` with diagnostics -- this helper
 NEVER silently returns zeros or falls back to different physics.
+
+An opt-in Hermitian-coordinate backend uses the same original-generator
+certification with a real, trace-augmented least-squares system. Numerical
+rank diagnostics are available independently of a successful solution.
 """
 
 from __future__ import annotations
@@ -44,8 +48,10 @@ import numpy as np
 import qutip
 
 from ...utils.validation import validate_steady_state
+from ...exceptions import PhysicsCalculationError
 
-__all__ = ["solve_steady_state_direct", "DetuningAffineSteadyState"]
+__all__ = ["solve_steady_state_direct", "solve_steady_state_hermitian",
+           "steady_state_diagnostics", "DetuningAffineSteadyState"]
 
 # Documented trace-row weight conventions.
 _TRACE_WEIGHT_SCALE = "scale"   # mean |L| of the dense Liouvillian (default)
@@ -72,6 +78,121 @@ def _trace_functional(n: int) -> np.ndarray:
     e = np.zeros(n * n, dtype=complex)
     e[np.arange(n) * (n + 1)] = 1.0
     return e
+
+
+def _hermitian_basis(n: int) -> np.ndarray:
+    """Columns are column-stacked matrices of an orthonormal Hermitian basis.
+
+    Real coordinates span all Hermitian operators: n diagonal entries and
+    two real coordinates for each off-diagonal conjugate pair. The basis
+    preserves the Frobenius norm without preferring populations/coherences.
+    """
+    basis = np.zeros((n * n, n * n), dtype=complex)
+    for i in range(n):
+        basis[i * (n + 1), i] = 1.0
+    column = n
+    scale = 1.0 / np.sqrt(2.0)
+    for i in range(n):
+        for j in range(i + 1, n):
+            ij, ji = i + j * n, j + i * n
+            basis[[ij, ji], column] = scale
+            basis[[ij, ji], column + 1] = (1j * scale, -1j * scale)
+            column += 2
+    return basis
+
+
+def _hermitian_system(H, c_ops):
+    """Construct the original L and its real, trace-augmented system A x = b."""
+    if not H.isherm:
+        raise ValueError('The Hermitian-coordinate steady-state system requires a Hermitian H.')
+    n = H.shape[0]
+    ldense = np.asarray(qutip.liouvillian(H, list(c_ops)).full(), dtype=complex)
+    if ldense.shape != (n * n, n * n) or not np.isfinite(ldense).all():
+        raise PhysicsCalculationError('Invalid Liouvillian for the Hermitian-coordinate steady-state system.')
+
+    basis = _hermitian_basis(n)
+    generator = ldense @ basis
+    trace = (_trace_functional(n) @ basis).real
+    # Keep every original stationarity equation. Include the real and
+    # imaginary parts explicitly instead of dropping rows or symmetrizing L.
+    trace_weight = float(np.mean(np.abs(ldense)))
+    if not np.isfinite(trace_weight):
+        raise PhysicsCalculationError('Nonfinite trace scale in the Hermitian-coordinate steady-state system.')
+    if trace_weight == 0.0:
+        # A zero generator imposes only normalization; rank diagnostics must
+        # still distinguish that constraint from its zero stationarity rows.
+        trace_weight = 1.0
+    a = np.vstack((generator.real, generator.imag, trace_weight * trace))
+    if not np.isfinite(a).all():
+        raise PhysicsCalculationError('Nonfinite augmented Hermitian-coordinate steady-state system.')
+    b = np.zeros(a.shape[0], dtype=float)
+    b[-1] = trace_weight
+    rcond = np.finfo(float).eps * max(a.shape)
+    return ldense, basis, a, b, trace_weight, rcond
+
+
+def _rank_diagnostics(singular_values, required_rank, trace_weight, rcond):
+    if not np.isfinite(singular_values).all():
+        raise PhysicsCalculationError('Nonfinite singular values in the stationary-system rank diagnostic.')
+    threshold = rcond * singular_values[0]
+    rank = int(np.count_nonzero(singular_values > threshold))
+    smallest = float(singular_values[-1])
+    with np.errstate(over='ignore', divide='ignore'):
+        condition = float(singular_values[0] / smallest) if smallest > 0 else float('inf')
+    return {
+        'rank': rank,
+        'required_rank': required_rank,
+        'numerically_unique': rank == required_rank,
+        'condition_number': condition if np.isfinite(condition) else None,
+        'smallest_singular_value': smallest,
+        'rank_threshold': float(threshold),
+        'trace_weight': trace_weight,
+    }
+
+
+def steady_state_diagnostics(H, c_ops) -> dict:
+    """Report numerical rank and condition of the trace-augmented system.
+
+    The SVD threshold uses machine precision times the largest matrix
+    dimension and singular value. A deficient numerical rank signals an
+    unresolved stationary state in the working precision, including both
+    physically nonunique and sufficiently ill-conditioned cases. Full rank
+    certifies numerical uniqueness of the normalized Hermitian linear
+    system; density certification remains a separate requirement.
+    ``condition_number=None`` represents an infinite condition number.
+    """
+    _, basis, a, _, trace_weight, rcond = _hermitian_system(H, c_ops)
+    singular_values = np.linalg.svd(a, compute_uv=False)
+    return _rank_diagnostics(singular_values, basis.shape[1], trace_weight, rcond)
+
+
+def solve_steady_state_hermitian(H, c_ops, *, return_diagnostics=False):
+    """Solve all stationarity equations in real Hermitian coordinates.
+
+    This opt-in backend uses a full-rank least-squares solve of L rho = 0
+    with a trace-one equation. Hermiticity is a property of the parameterized
+    solution rather than a repair of some other solver's output. Rank-
+    deficient systems fail rather than selecting an arbitrary stationary
+    state. The original, unchanged L and current NUM-SS-001 tolerances
+    certify trace, Hermiticity, positivity and stationarity before return.
+    """
+    ldense, basis, a, b, trace_weight, rcond = _hermitian_system(H, c_ops)
+    coordinates, _, rank, singular_values = np.linalg.lstsq(a, b, rcond=rcond)
+    diagnostics = _rank_diagnostics(singular_values, basis.shape[1], trace_weight, rcond)
+    if rank != basis.shape[1] or not diagnostics['numerically_unique']:
+        raise PhysicsCalculationError(
+            'solve_steady_state_hermitian: numerical rank '
+            f'{diagnostics["rank"]}/{diagnostics["required_rank"]} for the normalized '
+            f'Hermitian system (condition={diagnostics["condition_number"]!r}); '
+            'a unique stationary state cannot be resolved at working precision.')
+    rho = _unvec(basis @ coordinates, H.shape[0])
+    metrics = validate_steady_state(rho, ldense, context='solve_steady_state_hermitian',
+                                    backend='hermitian')
+    result = qutip.Qobj(rho)
+    if return_diagnostics:
+        diagnostics.update(metrics)
+        return result, diagnostics
+    return result
 
 
 

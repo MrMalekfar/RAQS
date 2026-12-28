@@ -64,7 +64,7 @@ def parse_arguments() -> argparse.Namespace:
     )
 
     # Execution options
-    parser.add_argument('--profile', help='Explicit LAB-006 JSON profile; required for public execution')
+    parser.add_argument('--profile', help='Explicit sensor or literature JSON profile; required for public execution')
     parser.add_argument('--diagnostics-only', action='store_true',
                         help='Resolve/report declared physics without workers, DoA or plots')
     parser.add_argument('--output-dir', help='Optional directory for run_report.json and sensing.png')
@@ -141,6 +141,15 @@ def setup_logging(verbose: bool = False, quiet: bool = False) -> None:
         ]
     )
 
+
+
+def _print_report(encoded):
+    """Keep the console report valid JSON on legacy Windows code pages."""
+    try:
+        print(encoded)
+    except UnicodeEncodeError:
+        import json
+        print(json.dumps(json.loads(encoded), ensure_ascii=True, allow_nan=False, indent=2))
 
 
 def run_simulation_with_config(show_plots_flag: bool = True) -> Dict[str, Any]:
@@ -247,7 +256,7 @@ def main():
     profile = load_run_profile(args.profile, raw=raw)
     logging.basicConfig(level=logging.ERROR if args.quiet else (logging.DEBUG if args.verbose else logging.INFO),
                         format='%(asctime)s - %(levelname)s - %(message)s')
-    if profile.study is not None:
+    if getattr(profile, 'study', None) is not None:
         if args.diagnostics_only:
             raise PhysicsConfigurationError('NOISE-008: diagnostics-only cannot execute a study; validate through the study API.')
         from rydberg_aoa.simulation.study_execution import execute_study
@@ -256,7 +265,7 @@ def main():
         if args.output_dir:
             from rydberg_aoa.simulation.study_output import save_study_results
             save_study_results(args.output_dir,study)
-        print(json.dumps(report,ensure_ascii=False,allow_nan=False,indent=2))
+        _print_report(json.dumps(report,ensure_ascii=False,allow_nan=False,indent=2))
         if not args.no_plots:
             from rydberg_aoa.visualization.study_figures import create_study_figures
             from rydberg_aoa.visualization.profile_figures import create_profile_figures, save_profile_figures
@@ -292,7 +301,7 @@ def main():
     if directory is not None:
         (directory / 'run_report.json').write_text(encoded + '\n', encoding='utf-8')
         write_run_receipt(directory, sorted(p.name for p in directory.iterdir()), provenance)
-    print(encoded)
+    _print_report(encoded)
     if result is not None and not args.no_plots:
         import matplotlib.pyplot as plt
         plt.show()
