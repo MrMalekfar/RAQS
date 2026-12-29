@@ -1,5 +1,7 @@
 # Research guide
 
+[Desktop updates and rollback](updates.md)
+
 [Benchmark registry](benchmark-registry.json) · [Development roadmap](ROADMAP.md) · [Agent development](agent-development.md)
 
 [Getting started](../README.md) · [Execution and outputs](usage.md) · [Examples](../examples/README.md) · [Tests](../tests/README.md) · [Architecture](../architecture.md)

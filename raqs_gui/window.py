@@ -67,6 +67,8 @@ class MainWindow(QMainWindow):
         from .workbench import build_workbench
         self.started_at = None
         build_workbench(self, ROOT, text_view)
+        from .update_dialog import add_update_menu
+        add_update_menu(self)
         if sys.flags.isolated and Path(sys.executable).resolve().parent == ROOT / 'runtime':
             documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
             self.output.setText(str(Path(documents) / 'RAQS Results'))
@@ -691,6 +693,14 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.result_directory)))
 
     def closeEvent(self, event):
+        if self.updates.installing:
+            event.ignore()
+            return
+        if self.updates.task:
+            self.updates.cancel()
+            self.message('Cancelling the update request. Close again when it finishes.')
+            event.ignore()
+            return
         if self.active or self.reading:
             self.message('A calculation or result verification is active. Wait for completion before closing the workbench.')
             event.ignore()

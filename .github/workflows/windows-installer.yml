@@ -95,22 +95,150 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  release:
+  upgrade:
     needs: build
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: RAQS-Windows-x64
+      - name: Verify the previous stable installer
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'RAQS-Setup.exe'
+          Invoke-WebRequest 'https://github.com/MrMalekfar/RAQS/releases/download/v0.2.0/RAQS-Setup.exe' -OutFile $old
+          if ((Get-FileHash -LiteralPath $old).Hash -ne '9773cae83c12c431579fcb669d4e4635770f145f1ea272505bf1292016847904') {
+            throw 'Prior release checksum mismatch'
+          }
+      - name: Exercise upgrade, failure recovery and rollback
+        shell: pwsh
+        run: |
+          $env:RAQS_VERSION = python -c "from rydberg_aoa.version import __version__; print(__version__)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testRoot = Join-Path $env:RUNNER_TEMP 'RAQS upgrade'
+          $install = Join-Path $testRoot 'installed app'
+          $setup = (Resolve-Path 'RAQS-Setup.exe').Path
+          $smoke = (Resolve-Path 'packaging/windows/smoke_installed.py').Path
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $old = Join-Path $env:RUNNER_TEMP 'RAQS-Setup.exe'
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'RAQS Research Workbench.lnk'
+          function Install-RaqsFixture($installer) {
+            $options = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /DIR="{0}"' -f $install
+            $process = Start-Process $installer -ArgumentList $options -WindowStyle Hidden -Wait -PassThru
+            return $process.ExitCode
+          }
+          function Assert-RaqsShortcut($expected) {
+            if (-not (Test-Path -LiteralPath $link)) { throw 'Shortcut missing' }
+            $entry = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+            $root = Join-Path $install $expected
+            if ($entry.TargetPath -ne (Join-Path $root 'runtime\pythonw.exe') -or
+                $entry.Arguments -ne '-m raqs_gui' -or $entry.WorkingDirectory -ne $root) {
+              throw "Incorrect shortcut for $expected"
+            }
+            $gui = Start-Process -FilePath $link -PassThru
+            try {
+              $deadline = [DateTime]::UtcNow.AddSeconds(90)
+              while ($gui -and !$gui.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+                $gui.Refresh()
+                if ($gui.MainWindowTitle.StartsWith("RAQS $expected ")) { break }
+                Start-Sleep -Milliseconds 250
+              }
+              if (!$gui -or $gui.HasExited -or !$gui.MainWindowTitle.StartsWith("RAQS $expected ")) {
+                throw 'Shortcut did not launch the expected workbench'
+              }
+              $null = $gui.CloseMainWindow()
+              $null = $gui.WaitForExit(5000)
+            } finally {
+              if ($gui -and !$gui.HasExited) { $gui.Kill(); $gui.WaitForExit() }
+            }
+          }
+          if ((Install-RaqsFixture $old) -ne 0) { throw 'Previous setup failed' }
+          $oldRuntime = Join-Path $install '0.2.0\runtime\python.exe'
+          $documents = Join-Path $testRoot 'saved research'
+          New-Item -ItemType Directory -Path $documents | Out-Null
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          & $oldRuntime $smoke $documents '0.2.0'
+          if ($LASTEXITCODE -ne 0) { throw 'Previous version smoke failed' }
+          Remove-Item Env:QT_QPA_PLATFORM
+          $snapshot = Get-ChildItem -LiteralPath $documents -Recurse -File | Get-FileHash
+          function Assert-RaqsDocuments {
+            foreach ($record in $snapshot) {
+              if ((Get-FileHash -LiteralPath $record.Path).Hash -ne $record.Hash) { throw 'Saved file changed' }
+            }
+          }
+          $blocked = Join-Path $install $env:RAQS_VERSION
+          New-Item -ItemType File -Path $blocked | Out-Null
+          if ((Install-RaqsFixture $setup) -eq 0) { throw 'Blocked upgrade unexpectedly succeeded' }
+          Remove-Item -LiteralPath $blocked
+          Assert-RaqsShortcut '0.2.0'
+          Assert-RaqsDocuments
+          if ((Install-RaqsFixture $setup) -ne 0) { throw 'Upgrade failed' }
+          Assert-RaqsShortcut $env:RAQS_VERSION
+          Assert-RaqsDocuments
+          $runtime = Join-Path $install "$env:RAQS_VERSION\runtime\python.exe"
+          & $runtime -I -m sigstore verify identity --help
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled verifier unavailable' }
+          $reader = (Resolve-Path 'packaging/windows/upgrade.py').Path
+          & $runtime $reader $documents
+          if ($LASTEXITCODE -ne 0) { throw 'Upgraded reader failed' }
+          if ((Install-RaqsFixture $old) -ne 0) { throw 'Rollback failed' }
+          Assert-RaqsShortcut '0.2.0'
+          & $oldRuntime $reader $documents
+          if ($LASTEXITCODE -ne 0) { throw 'Rollback reader failed' }
+          Assert-RaqsDocuments
+          Write-Output 'Upgrade, failure recovery, saved research and rollback passed.'
+
+  release:
+    needs: upgrade
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
       - uses: actions/download-artifact@v6
         with:
           name: RAQS-Windows-x64
+      - name: Sign and verify the exact installer manifest
+        shell: bash
+        run: |
+          python -m pip install --only-binary=:all: "$(grep '^sigstore==' requirements-gui.txt)"
+          identity=$(python -m raqs_gui.release)
+          python -m sigstore sign --bundle update.sigstore.json update.json
+          python -m sigstore verify identity --offline --bundle update.sigstore.json \
+            --cert-identity "$identity" --cert-oidc-issuer https://token.actions.githubusercontent.com update.json
       - name: Publish tested installer
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum RAQS-Setup.exe > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" RAQS-Setup.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" \
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" RAQS-Setup.exe SHA256SUMS.txt update.json update.sigstore.json \
+            --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             --verify-tag --title "RAQS $GITHUB_REF_NAME" --generate-notes \
             --notes 'Download RAQS-Setup.exe for Windows x64. The runtime dependencies are included. Verify the installer using SHA256SUMS.txt.'
+
+  documentation:
+    needs: release
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

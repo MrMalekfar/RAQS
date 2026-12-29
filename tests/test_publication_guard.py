@@ -70,15 +70,11 @@ class PublicationGuardTests(unittest.TestCase):
                                      lambda path: b"", lambda path: "120000")
         self.assertIn(("cli.py", "symbolic link, submodule or unsupported file mode"), bad)
 
-    def test_owner_review_is_bound_to_exact_commit(self):
-        head = "a" * 40
-        comment = {"user": {"login": "owner"}, "author_association": "OWNER",
-                   "body": "Evidence reviewed.\nguardrail-reviewed: " + head}
-        self.assertTrue(guard.verified_review([[comment]], "Owner", head))
-        self.assertFalse(guard.verified_review([[comment]], "owner", "b" * 40))
-        self.assertFalse(guard.verified_review([[comment]], "other", head))
-        self.assertFalse(guard.verified_review([[dict(comment, author_association="CONTRIBUTOR")]],
-                                               "owner", head))
+    def test_owner_acknowledgement_does_not_skip_content_checks(self):
+        secret = b"gh" + b"p_" + b"A" * 36
+        _, bad = guard.check_entries([("M", "phase0_baseline.json")], self.policy,
+                                     lambda path: secret, lambda path: "100644", reviewed=True)
+        self.assertIn(("phase0_baseline.json", "possible credential or private key"), bad)
 
     def test_outbound_history_retains_deleted_and_renamed_private_paths(self):
         with tempfile.TemporaryDirectory() as directory:
