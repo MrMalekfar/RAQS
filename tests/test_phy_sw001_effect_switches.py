@@ -200,7 +200,7 @@ def test_transit_off_builds_no_reset_ops(sensor_bundle, monkeypatch):
     assert calls["n"] > 0
 
 
-def test_transit_gamma_t_still_computable_when_disabled():
+def test_transit_gamma_t_still_computable_when_disabled(configured_atom):
     """Gamma_t calculation remains available independent of the switch."""
     assert calculate_transit_rate_per_us() == pytest.approx(
         GOLDEN_TRANSIT, rel=1e-12)

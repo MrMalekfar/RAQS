@@ -174,7 +174,7 @@ def execute_literature_profile(profile, *, diagnostics_only=False):
     from .run_receipt import digest
     root = Path(__file__).resolve().parents[1]
     implementation = ('config/literature_profile.py', 'simulation/literature_execution.py',
-                      'physics/hamiltonian/create_sensor_model.py',
+                      'physics/hamiltonian/create_sensor_model.py', 'physics/hamiltonian/resolved_operators.py',
                       'physics/lindblad/create_transit_reset_collapse_ops.py',
                       'physics/lindblad/solve_steady_state_direct.py', 'utils/validation.py')
     report = {
