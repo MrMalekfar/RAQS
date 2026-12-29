@@ -1,5 +1,7 @@
 """Network operations for the optional Windows update channel."""
+import hashlib
 import json
+import subprocess
 import platform
 import sys
 import time
@@ -98,3 +100,38 @@ def discover(preview, cancel):
             or assets[SETUP]["digest"] != "sha256:" + release.sha256):
         raise UpdateError("GitHub asset differs from the signed manifest.")
     return release, (item.get("body") or "")[:12000]
+
+
+def download(release, directory, cancel, progress):
+    """Only expose the final name after complete validation in a private directory."""
+    partial = directory / "installer.part"
+    target = directory / SETUP
+    digest = hashlib.sha256()
+    count = 0
+    try:
+        with partial.open("xb") as stream:
+            for data in chunks(release.url(SETUP), release.size, cancel, timeout=900):
+                count += len(data)
+                stream.write(data)
+                digest.update(data)
+                progress(count * 100 // release.size)
+        if cancel.is_set():
+            raise Cancelled("Download cancelled.")
+        if count != release.size or digest.hexdigest() != release.sha256:
+            raise UpdateError("Installer size or checksum mismatch. Retry the download.")
+        partial.replace(target)
+        return target
+    finally:
+        partial.unlink(missing_ok=True)
+
+
+def handoff(release, directory):
+    """Recheck the file after the user prompt, immediately before starting Setup."""
+    path = directory / SETUP
+    if not supported() or version_key(release.version) <= version_key(__version__):
+        raise UpdateError("Unsupported platform or version.")
+    with path.open("rb") as stream:
+        if (path.is_symlink() or path.stat().st_size != release.size
+                or hashlib.file_digest(stream, "sha256").hexdigest() != release.sha256):
+            raise UpdateError("Staged installer changed. Download it again.")
+        return subprocess.Popen([str(path), "/NORESTART"], cwd=directory)

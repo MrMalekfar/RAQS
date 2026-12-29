@@ -693,6 +693,9 @@ class MainWindow(QMainWindow):
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.result_directory)))
 
     def closeEvent(self, event):
+        if self.updates.installing:
+            event.ignore()
+            return
         if self.updates.task:
             self.updates.cancel()
             self.message('Cancelling the update request. Close again when it finishes.')
