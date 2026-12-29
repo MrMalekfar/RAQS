@@ -14,6 +14,24 @@ SECRET_PATTERNS = (
     re.compile(rb"(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})"),
     re.compile(rb"(?:AKIA|ASIA)[A-Z0-9]{16}"),
 )
+TEST_ACCEPTANCE_PATTERN = re.compile(
+    r"\bassert(?:_[a-z][a-z0-9_]*)?\b"
+    r"|\b(?:self\.)?assert[A-Z]\w*\b"
+    r"|\bpytest\s*\.\s*(?:approx|raises|mark\s*\.\s*parametrize)\b"
+    r"|\bdef\s+test_[a-z0-9_]+\b"
+    r"|\braises\b"
+    r"|\b(?:atol|rtol|abs_tol|rel_tol|tolerance|threshold|criterion|criteria|"
+    r"baseline|expected|reference|acceptance|residual|convergence|epsilon|"
+    r"epsabs|epsrel|metric_rtol|coherence_rtol|limit|floor|ceiling|gate|"
+    r"golden|oracle|truth|target|maximum|minimum|upper_bound|lower_bound|budget)\w*\b",
+    re.IGNORECASE,
+)
+TEST_DISABLE_PATTERN = re.compile(
+    r"\b(?:pytest\s*\.\s*(?:skip|importorskip)|"
+    r"pytest\s*\.\s*mark\s*\.\s*(?:skip|skipif|xfail)|"
+    r"unittest\s*\.\s*skip(?:If|Unless)?|skipif|xfail)\b",
+    re.IGNORECASE,
+)
 
 
 class RejectionReason:
@@ -150,6 +168,39 @@ def content_violations(data):
         yield RejectionReason.POSSIBLE_CREDENTIAL_OR_PRIVATE_KEY
 
 
+def test_acceptance_change_requires_review(diff, status=None):
+    """Flag removed/changed test gates and newly added skip/xfail behavior."""
+    if status == "D":
+        return True
+    if isinstance(diff, bytes):
+        diff = diff.decode("utf-8", errors="replace")
+    for line in diff.splitlines():
+        if not line or line[0] not in "+-" or line.startswith(("+++", "---")):
+            continue
+        marker, code = line[0], line[1:].split("#", 1)[0].strip()
+        if not code:
+            continue
+        if marker == "-" and TEST_ACCEPTANCE_PATTERN.search(code):
+            return True
+        if marker == "+" and TEST_DISABLE_PATTERN.search(code):
+            return True
+    return False
+
+
+def changed_test_criteria_paths(entries, diff_for_path):
+    """Return test files whose existing acceptance gate may have changed."""
+    paths = set()
+    for status, path in entries:
+        if path.startswith("tests/") and path.lower().endswith(".py"):
+            if test_acceptance_change_requires_review(diff_for_path(path), status):
+                paths.add(path)
+    return paths
+
+
+def protected_path(path, policy):
+    return any(fnmatch.fnmatchcase(path, rule) for rule in policy["protected_patterns"])
+
+
 def display_path(path):
     """Render a path without recognized credential patterns or control characters."""
     data = path.encode("utf-8")
@@ -172,7 +223,8 @@ def changed_entries(raw):
         yield fields[index], fields[index + 1]
 
 
-def check_entries(entries, policy, content, mode, scopes=(), reviewed=False):
+def check_entries(entries, policy, content, mode, scopes=(), reviewed=False,
+                  test_criteria_paths=()):
     violations = []
     checked = set()
     for status, path in entries:
@@ -184,7 +236,7 @@ def check_entries(entries, policy, content, mode, scopes=(), reviewed=False):
             violations.append((path, reason))
         if scopes and not any(fnmatch.fnmatchcase(path, scope) for scope in scopes):
             violations.append((path, RejectionReason.OUTSIDE_DECLARED_ISSUE_SCOPE))
-        if not reviewed and any(fnmatch.fnmatchcase(path, rule) for rule in policy["protected_patterns"]):
+        if not reviewed and (protected_path(path, policy) or path in test_criteria_paths):
             violations.append((path, RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW))
         if status != "D":
             if mode(path) not in ("100644", "100755"):
@@ -208,11 +260,19 @@ def check_range(base, head, policy, scopes, reviewed):
     commits = git("rev-list", "--reverse", base + ".." + head).decode().splitlines()
     paths, violations = set(), []
     for commit in commits:
-        entries = changed_entries(git("diff-tree", "--root", "-m", "--no-commit-id", "-r",
-                                     "--name-status", "-z", "--no-renames", commit))
+        entries = list(changed_entries(git("diff-tree", "--root", "-m", "--no-commit-id", "-r",
+                                           "--name-status", "-z", "--no-renames", commit)))
+        parents = git("rev-list", "--parents", "-n", "1", commit).decode().split()[1:]
+
+        def diff_for_path(path):
+            return b"".join(git("diff", "--no-ext-diff", "--unified=0", parent, commit,
+                               "--", path) for parent in parents)
+
+        criteria_paths = changed_test_criteria_paths(entries, diff_for_path)
         affected, problems = check_entries(entries, policy,
                                            lambda path: git("show", f"{commit}:{path}"),
-                                           lambda path: commit_mode(commit, path), scopes, reviewed)
+                                           lambda path: commit_mode(commit, path), scopes, reviewed,
+                                           criteria_paths)
         paths.update(affected)
         violations.extend((f"{commit[:10]}:{path}", reason) for path, reason in problems)
     return paths, violations, len(commits)
@@ -237,9 +297,11 @@ def main(argv=None):
         reviewed = bool(args.review_ref or args.owner_reviewed)
         paths, violations = set(), []
         if args.staged:
-            entries = changed_entries(git("diff", "--cached", "--name-status", "-z", "--no-renames"))
+            entries = list(changed_entries(git("diff", "--cached", "--name-status", "-z", "--no-renames")))
+            criteria_paths = changed_test_criteria_paths(
+                entries, lambda path: git("diff", "--cached", "--no-ext-diff", "--unified=0", "--", path))
             affected, problems = check_entries(entries, policy, lambda path: git("show", ":" + path),
-                                               staged_mode, args.scope, reviewed)
+                                               staged_mode, args.scope, reviewed, criteria_paths)
             paths.update(affected)
             violations.extend(problems)
         if args.base:

@@ -32,6 +32,88 @@ class PublicationGuardTests(unittest.TestCase):
                                      lambda path: b"{}", lambda path: "100644", reviewed=True)
         self.assertEqual(bad, [])
 
+    def test_low_risk_docs_tests_and_preclassified_examples_need_no_owner_label(self):
+        entries = [("M", path) for path in (
+            "docs/literature.md",
+            "examples/noise002/profile.json",
+            "examples/noise002/manifest.json",
+            "tests/test_gui_jobs.py",
+        )]
+        _, bad = guard.check_entries(entries, self.policy, lambda path: b"{}",
+                                     lambda path: "100644")
+        self.assertEqual(bad, [])
+
+    def test_scientific_reference_and_guardrail_paths_still_need_owner_label(self):
+        paths = (
+            ".github/publication-policy.json",
+            "docs/model-contract.md",
+            "docs/benchmark-registry.json",
+            "examples/literature002/manifest.json",
+            "rydberg_aoa/physics/example.py",
+            "tests/fixtures/reference.json",
+        )
+        entries = [("M", path) for path in paths]
+        _, bad = guard.check_entries(entries, self.policy, lambda path: b"{}",
+                                     lambda path: "100644")
+        for expected in paths:
+            self.assertTrue(any(
+                path.endswith(expected)
+                and reason == guard.RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW
+                for path, reason in bad
+            ), expected)
+
+    def test_test_acceptance_changes_require_owner_but_additional_assertions_do_not(self):
+        changed_assertion = (
+            b"--- a/tests/test_physics.py\n+++ b/tests/test_physics.py\n"
+            b"@@ -1 +1 @@\n-assert error < 1e-8\n+assert error < 1e-5\n"
+        )
+        changed_tolerance = (
+            b"@@ -1 +1 @@\n-RTOL = 1e-10\n+RTOL = 1e-7\n"
+        )
+        changed_cases = (
+            b"@@ -1 +1 @@\n"
+            b"-@pytest.mark.parametrize('point', [1, 2, 3])\n"
+            b"+@pytest.mark.parametrize('point', [1])\n"
+        )
+        added_assertion = b"@@ -0,0 +1 @@\n+assert error < 1e-8\n"
+        added_skip = b"@@ -0,0 +1 @@\n+@pytest.mark.skip(reason='not available')\n"
+        self.assertTrue(guard.test_acceptance_change_requires_review(changed_assertion, "M"))
+        self.assertTrue(guard.test_acceptance_change_requires_review(changed_tolerance, "M"))
+        self.assertTrue(guard.test_acceptance_change_requires_review(changed_cases, "M"))
+        self.assertTrue(guard.test_acceptance_change_requires_review(added_skip, "M"))
+        self.assertTrue(guard.test_acceptance_change_requires_review(b"", "D"))
+        self.assertFalse(guard.test_acceptance_change_requires_review(added_assertion, "A"))
+        self.assertFalse(guard.test_acceptance_change_requires_review(
+            b"@@ -1 +1 @@\n-input_frequency = 10.0\n+input_frequency = 12.0\n", "M"))
+
+    def test_outbound_test_assertion_change_is_protected_without_owner_label(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", directory, *args])
+
+            git("init", "-q")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "RAQS test")
+            test_path = root / "tests" / "test_science.py"
+            test_path.parent.mkdir()
+            test_path.write_text("def test_value():\n    assert 1 == 1\n", encoding="utf-8")
+            git("add", "tests/test_science.py")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD").decode().strip()
+            test_path.write_text("def test_value():\n    assert 1 == 2\n", encoding="utf-8")
+            git("add", "tests/test_science.py")
+            git("commit", "-qm", "change test acceptance")
+            with patch.object(guard, "ROOT", root):
+                _, bad, count = guard.check_range(base, "HEAD", self.policy, (), False)
+            self.assertEqual(count, 1)
+            self.assertTrue(any(
+                path.endswith(":tests/test_science.py")
+                and reason == guard.RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW
+                for path, reason in bad
+            ), bad)
+
     def test_credential_in_filename_rejected_and_redacted(self):
         token = "gh" + "p_" + "A" * 36
         path = f"tests/{token}.py"
