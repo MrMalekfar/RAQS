@@ -86,7 +86,7 @@ REJECTION_REMEDIATIONS = {
         "move the file into the declared issue scope or update the task scope before committing"
     ),
     RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW: (
-        "obtain the owner marker for the exact PR head and apply the guardrail-reviewed label"
+        "obtain an owner approval for the exact PR head before merging"
     ),
     RejectionReason.UNSUPPORTED_FILE_MODE: (
         "replace the link or submodule with an intentionally reviewed regular file"
@@ -165,15 +165,17 @@ def rejection_message(path, reason):
 
 
 def verified_review(pages, owner, head):
-    """Require the repository owner's explicit review marker for this exact head."""
-    marker = f"guardrail-reviewed: {head}"
-    for page in pages:
-        for comment in page:
-            login = comment.get("user", {}).get("login", "")
-            if (login.lower() == owner.lower() and comment.get("author_association") == "OWNER"
-                    and marker in comment.get("body", "").splitlines()):
-                return True
-    return False
+    """Require the latest repository-owner approval for this exact PR head."""
+    decisions = [review for page in pages for review in page
+                 if review.get("user", {}).get("login", "").lower() == owner.lower()
+                 and review.get("author_association") == "OWNER"
+                 and review.get("commit_id") == head
+                 and review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
+    if not decisions:
+        return False
+    latest = max(decisions, key=lambda review: (review.get("submitted_at", ""),
+                                                 review.get("id", 0)))
+    return latest.get("state") == "APPROVED"
 
 
 def changed_entries(raw):
@@ -237,7 +239,7 @@ def main(argv=None):
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--scope", action="append", default=[], help="allowed issue path pattern; repeat")
     parser.add_argument("--review-ref", help="recorded authorization or review reference for protected paths")
-    parser.add_argument("--review-evidence", type=Path, help="paginated PR comment JSON for exact-head review")
+    parser.add_argument("--review-evidence", type=Path, help="paginated PR review JSON for exact-head approval")
     parser.add_argument("--review-owner", help="repository owner login for review verification")
     args = parser.parse_args(argv)
     if not args.staged and not args.base:

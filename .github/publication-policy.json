@@ -113,7 +113,6 @@
     ".github/dependabot.yml",
     "scripts/publication_guard.py",
     "scripts/build_pages.py",
-    "docs/handbook.html",
     "raqs_gui/release.py",
     "raqs_gui/updates.py",
     "raqs_gui/update_dialog.py",

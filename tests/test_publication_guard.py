@@ -70,15 +70,23 @@ class PublicationGuardTests(unittest.TestCase):
                                      lambda path: b"", lambda path: "120000")
         self.assertIn(("cli.py", "symbolic link, submodule or unsupported file mode"), bad)
 
-    def test_owner_review_is_bound_to_exact_commit(self):
+    def test_owner_approval_is_bound_to_exact_commit(self):
         head = "a" * 40
-        comment = {"user": {"login": "owner"}, "author_association": "OWNER",
-                   "body": "Evidence reviewed.\nguardrail-reviewed: " + head}
-        self.assertTrue(guard.verified_review([[comment]], "Owner", head))
-        self.assertFalse(guard.verified_review([[comment]], "owner", "b" * 40))
-        self.assertFalse(guard.verified_review([[comment]], "other", head))
-        self.assertFalse(guard.verified_review([[dict(comment, author_association="CONTRIBUTOR")]],
+        review = {
+            "user": {"login": "owner"}, "author_association": "OWNER",
+            "commit_id": head, "state": "APPROVED",
+            "submitted_at": "2026-01-01T00:00:00Z", "id": 1,
+        }
+        self.assertTrue(guard.verified_review([[review]], "Owner", head))
+        self.assertFalse(guard.verified_review([[review]], "owner", "b" * 40))
+        self.assertFalse(guard.verified_review([[review]], "other", head))
+        self.assertFalse(guard.verified_review([[dict(review, author_association="CONTRIBUTOR")]],
                                                "owner", head))
+        self.assertFalse(guard.verified_review([[dict(review, state="COMMENTED")]], "owner", head))
+        newer_comment = dict(review, id=2, state="COMMENTED", submitted_at="2026-01-02T00:00:00Z")
+        self.assertTrue(guard.verified_review([[review, newer_comment]], "owner", head))
+        newer = dict(review, id=3, state="CHANGES_REQUESTED", submitted_at="2026-01-03T00:00:00Z")
+        self.assertFalse(guard.verified_review([[review, newer]], "owner", head))
 
     def test_outbound_history_retains_deleted_and_renamed_private_paths(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -68,7 +68,7 @@ Apply the minimum scope necessary at the execution layer. A general development 
 
 Each issue uses a dedicated branch and isolated worktree based on an identified revision of `main`. Inspect dirty state before editing. Concurrent agents own separate components or coordinate dependencies for overlapping files. Do not copy untracked research files into a publication checkout. Designate an integration owner for shared parser/model/solver changes. Keep user-owned changes intact. Use deterministic dependency setup and controlled thread/seed configuration for comparable numerical runs.
 
-This matrix is a policy design, not a claim that every permission has already been configured. Tool access, sandboxing and GitHub settings implement it to the extent available on the selected platform. For a single-owner repository, the protected-change PR check requires an owner review marker bound to the exact head commit and a review label; a stale marker is rejected. An agent operating with the owner's account must leave the human acceptance marker to the owner.
+This matrix is a policy design, not a claim that every permission has already been configured. Tool access, sandboxing and GitHub settings implement it to the extent available on the selected platform. For a single-owner repository, the protected-change PR check requires the repository owner's GitHub **Approve** review bound to the exact head commit; stale approvals are rejected. An agent operating with the owner's account must leave the approval to the owner.
 
 ## 4. Publication guardrails (G10)
 

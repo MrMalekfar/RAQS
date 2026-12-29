@@ -12,9 +12,9 @@ policy and review authorization for protected contracts.
    as justification for publishing an earlier unauthorized commit.
 4. Inspect the final diff, references and evidence; ensure personal research,
    credential data and tool-specific local settings stay outside publication.
-5. Submit a draft PR with actual check results. The repository owner records
-   the protected-change review marker containing the exact head SHA and
-   grants the label after reviewing applicable assumptions, scope and evidence.
+5. Submit a draft PR with actual check results. For protected contracts, the
+   repository owner approves the exact PR head after reviewing applicable
+   assumptions, scope and evidence. A new head requires a fresh approval.
 
 Completion: the outbound commit range is checked, public contents are reviewed
 and the linked PR has the required CI and acceptance evidence.
