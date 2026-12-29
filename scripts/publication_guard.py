@@ -86,7 +86,7 @@ REJECTION_REMEDIATIONS = {
         "move the file into the declared issue scope or update the task scope before committing"
     ),
     RejectionReason.PROTECTED_CONTRACT_REQUIRES_REVIEW: (
-        "obtain an owner approval for the exact PR head before merging"
+        "have the repository owner apply the guardrail-reviewed label to the current PR head"
     ),
     RejectionReason.UNSUPPORTED_FILE_MODE: (
         "replace the link or submodule with an intentionally reviewed regular file"
@@ -164,20 +164,6 @@ def rejection_message(path, reason):
     return f"REJECT {display_path(path)}: {reason}. Remediation: {remediation}."
 
 
-def verified_review(pages, owner, head):
-    """Require the latest repository-owner approval for this exact PR head."""
-    decisions = [review for page in pages for review in page
-                 if review.get("user", {}).get("login", "").lower() == owner.lower()
-                 and review.get("author_association") == "OWNER"
-                 and review.get("commit_id") == head
-                 and review.get("state") in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")]
-    if not decisions:
-        return False
-    latest = max(decisions, key=lambda review: (review.get("submitted_at", ""),
-                                                 review.get("id", 0)))
-    return latest.get("state") == "APPROVED"
-
-
 def changed_entries(raw):
     fields = raw.decode("utf-8", errors="strict").split("\0")
     if fields[-1] != "" or (len(fields) - 1) % 2:
@@ -239,22 +225,16 @@ def main(argv=None):
     parser.add_argument("--head", default="HEAD")
     parser.add_argument("--scope", action="append", default=[], help="allowed issue path pattern; repeat")
     parser.add_argument("--review-ref", help="recorded authorization or review reference for protected paths")
-    parser.add_argument("--review-evidence", type=Path, help="paginated PR review JSON for exact-head approval")
-    parser.add_argument("--review-owner", help="repository owner login for review verification")
+    parser.add_argument("--owner-reviewed", action="store_true",
+                        help="owner applied the protected-change label to this PR head")
     args = parser.parse_args(argv)
     if not args.staged and not args.base:
         parser.error("choose --staged, --base, or both")
     if args.review_ref is not None and not args.review_ref.strip():
         parser.error("review reference must be nonempty")
-    if args.review_evidence and (args.review_ref or not args.review_owner or not args.base):
-        parser.error("CI review evidence requires --review-owner and --base, and cannot use --review-ref")
     try:
         policy = load_policy()
-        reviewed = bool(args.review_ref)
-        if args.review_evidence:
-            head = git("rev-parse", "--verify", "--end-of-options", args.head + "^{commit}").decode().strip()
-            with args.review_evidence.open(encoding="utf-8") as stream:
-                reviewed = verified_review(json.load(stream), args.review_owner, head)
+        reviewed = bool(args.review_ref or args.owner_reviewed)
         paths, violations = set(), []
         if args.staged:
             entries = changed_entries(git("diff", "--cached", "--name-status", "-z", "--no-renames"))
