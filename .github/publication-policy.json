@@ -137,7 +137,7 @@
     "rydberg_aoa/config/*",
     "rydberg_aoa/simulation/*",
     "rydberg_aoa/utils/validation.py",
-    "requirements*.txt"
+    "requirements.txt"
   ],
   "excluded_components": [
     ".agents",
