@@ -1,0 +1,22 @@
+name: Scientific benchmark
+description: Propose or review a reproducible scientific comparison
+labels: ["type: scientific-validation", "area: literature"]
+body:
+  - type: textarea
+    id: source
+    attributes:
+      label: Published source, DOI, data provenance and extraction method
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: Model, declared inputs, observable, units and conventions
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Reference, uncertainty, numerical controls, acceptance criterion and limitations
+    validations:
+      required: true

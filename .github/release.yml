@@ -1,0 +1,12 @@
+changelog:
+  categories:
+    - title: Scientific models and validation
+      labels: ["type: scientific-validation", "area: physics", "area: numerics", "area: literature"]
+    - title: Features
+      labels: ["type: feature"]
+    - title: Bug fixes
+      labels: ["type: bug"]
+    - title: Documentation and maintenance
+      labels: ["type: documentation", "type: maintenance"]
+    - title: Other changes
+      labels: ["*"]

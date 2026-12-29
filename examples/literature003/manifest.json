@@ -27,20 +27,24 @@
   "profiles": [
     {
       "file": "su2025_main_peak.json",
-      "sha256": "9fc102bda623cb11794be6b6905bdbaff29317f156d3585b06e42e32ac95909c",
+      "sha256": "11244d042dfbc87508fc92e043c86d251fd13e8c89479e14f26a73c151594a84",
+      "original_crlf_sha256": "9fc102bda623cb11794be6b6905bdbaff29317f156d3585b06e42e32ac95909c",
       "model": "main 45D5/2 branch only"
     },
     {
       "file": "su2025_branched_candidate.json",
-      "sha256": "9bd23a1bf08b2ca2455322d82e32f5a1e3c25706f521112a4e4ab406ea2adee7",
+      "sha256": "2186f33df656a3eecb7a7dcbe68695185427e77c3a5e7f0d038f22ff7bb03e50",
+      "original_crlf_sha256": "9bd23a1bf08b2ca2455322d82e32f5a1e3c25706f521112a4e4ab406ea2adee7",
       "model": "two optical fine-structure branches with illustrative secondary Rabi"
     },
     {
       "file": "su2025_branched_control.json",
-      "sha256": "649929da143378c7e34732351258f387fb381f4d728beaa404311d6636790bc3",
+      "sha256": "f7631212a8fa113555f7ec3e6ffb0b774342372499307b8c7c10a90ab480a524",
+      "original_crlf_sha256": "649929da143378c7e34732351258f387fb381f4d728beaa404311d6636790bc3",
       "model": "same candidate at 5 and 175 degrees only; execution control"
     }
   ],
+  "profile_hash_convention": "sha256 identifies the canonical LF repository bytes under .gitattributes. The original CRLF bytes are identified separately; transforming LF to CRLF reproduces each original hash without changing JSON values.",
   "source_observations": [
     {
       "location": "Fig. 2 discussion, manuscript page 4",

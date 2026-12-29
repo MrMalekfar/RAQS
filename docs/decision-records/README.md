@@ -1,0 +1,9 @@
+# Decision records
+
+Record significant accepted decisions about architecture, models, numerical
+contracts and public interfaces. Each record links to its issue/PR, states
+the decision and rationale, identifies supporting evidence, and documents
+compatibility, limits and follow-up. Pending decisions must remain labeled
+as proposals. Do not copy private research files or raw run outputs here.
+
+- [0001: Agent development foundation](0001-agent-development-foundation.md)

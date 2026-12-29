@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QFileDialog, QMainWindow, QMessageBox, QPlainText
                               QDialog, QInputDialog, QTableWidgetItem)
 
 from rydberg_aoa.exceptions import PhysicsConfigurationError
+from rydberg_aoa.version import __version__
 
 from .jobs import auxiliary_document, load_snapshot, parse_snapshot, prepare_run, profile_can_execute, read_result, write_json
 
@@ -33,7 +34,7 @@ class MainWindow(QMainWindow):
         for filename in ('DejaVuSans.ttf', 'DejaVuSansMono.ttf'):
             QFontDatabase.addApplicationFont(str(Path(get_data_path()) / 'fonts' / 'ttf' / filename))
         self.setFont(QFont('DejaVu Sans', 10))
-        self.setWindowTitle('RAQS — Research Workbench')
+        self.setWindowTitle(f'RAQS {__version__} — Research Workbench')
         self.raw = None
         self.source = None
         self.profile = None

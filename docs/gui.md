@@ -23,14 +23,14 @@ GUI dependencies include PySide6-Essentials 6.10.3. CLI execution requires `requ
 
 ## Building and testing the installer
 
-On GitHub, select **Actions → Windows installer → Run workflow**. Pushing a tag such as `v1.0.0` also starts a versioned build. The workflow bundles RAQS, Python 3.11 and GUI dependencies for Windows x64. It installs the result in a test directory, checks the Start menu shortcut and uses the bundled interpreter to run a sample GUI calculation.
+On GitHub, select **Actions → Windows installer → Run workflow**. A release tag must match the canonical version in `rydberg_aoa/version.py` and reference a tested commit reachable from `main`. The workflow runs release CI, bundles RAQS, Python 3.11 and GUI dependencies for Windows x64, then checks the Start menu shortcut and installed worker on ordinary and Literature cases.
 
 After a successful run, download `RAQS-Setup.exe` from the **RAQS-Windows-x64** artifact. Tag-triggered runs also place it in release **Assets**. Installation is per user and creates a **RAQS Research Workbench** Start menu shortcut. The default result location is **RAQS Results** under the user's Documents folder.
 
 For a local build, use Windows x64 with Python 3.11, Git and Inno Setup 6.3 or later. The build requires access to Python package repositories.
 
 ```powershell
-py -3.11 packaging/windows/build_installer.py 1.0.0
+py -3.11 packaging/windows/build_installer.py
 ```
 
 The installer is written to `outputs/windows-installer/RAQS-Setup.exe`. This workflow produces an unsigned executable. Package license notices and Qt/PySide6 source links are included with the installer.
