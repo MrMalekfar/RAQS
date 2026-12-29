@@ -11,18 +11,17 @@ from scipy.integrate import quad
 
 from ..exceptions import PhysicsCalculationError
 from ..config.graph_literature import parse_graph_literature
-from ..physics.lindblad.solve_steady_state_direct import _hermitian_basis
+from ..physics.hamiltonian.resolved_operators import resolved_hamiltonian, resolved_collapse_ops
+from ..physics.lindblad.solve_steady_state_direct import AffineHermitianSteadyState
 from ..physics.lindblad.create_transit_reset_collapse_ops import create_prepared_transit_reset_ops
-from ..utils import validation as gate
 from .run_receipt import digest
 
 
 def graph_operators(model, disabled=()):
     """H = H0 + sum(delta_field * H_field), with ordered tree ancestry."""
-    import qutip
     n = len(model['state_labels'])
     fields = list(model['fields'])
-    h = np.zeros((n, n), complex)
+    couplings = []
     offsets = np.zeros(n)
     coefficients = np.zeros((n, len(fields)))
     probe = None
@@ -32,84 +31,27 @@ def graph_operators(model, disabled=()):
         coefficients[j] = coefficients[i]
         coefficients[j, fields.index(edge['field'])] += 1
         if edge['name'] not in disabled:
-            h[j, i] = -0.5 * edge['rabi_rad_per_us'] * np.exp(1j*edge['phase_rad'])
-            h[i, j] = h[j, i].conjugate()
+            rabi = edge['rabi_rad_per_us'] * np.exp(1j * edge['phase_rad'])
+            couplings.append((i, j, rabi))
         if edge['name'] == model['probe_drive']:
             probe = edge
-    h += np.diag(offsets)
-    basis = [qutip.basis(n, i) for i in range(n)]
-    collapse = [np.sqrt(j['rate_per_us']) * basis[j['target']-1] * basis[j['source']-1].dag()
-                for j in model['population_jumps'] if j['rate_per_us'] > 0]
-    collapse += [np.sqrt(rate) * basis[i].proj() for i, rate in enumerate(model['dephasing_rates_per_us'], 1) if rate > 0]
+    h = resolved_hamiltonian(offsets, couplings, dtype='dense')
+    jumps = [(row['source'] - 1, row['target'] - 1, row['rate_per_us'])
+             for row in model['population_jumps']]
+    collapse = resolved_collapse_ops(n, jumps, model['dephasing_rates_per_us'])
     collapse += create_prepared_transit_reset_ops(model['transit_rate_per_us'], n, 0)
-    return qutip.Qobj(h), coefficients, collapse, probe
+    return h, coefficients, collapse, probe
 
 
-class GraphStationarySolver:
-    """Batch direct solve in an orthonormal Hermitian basis, no density repair."""
+class GraphStationarySolver(AffineHermitianSteadyState):
+    """Graph route adapter for the shared affine stationary solver."""
+
     def __init__(self, model, disabled=()):
-        import qutip
         h, coefficients, collapse, self.probe = graph_operators(model, disabled)
-        self.n = n = h.shape[0]
-        self.basis = _hermitian_basis(n)
-        transform = self.basis.conj().T
-        generator = qutip.liouvillian(h, collapse).full()
-        self.complex_base = transform @ generator @ self.basis
-        self.base = self.complex_base.real
-        self.slopes = []
-        self.imaginary_slopes = []
+        super().__init__(h, collapse, coefficients, context='LIT-003')
         self.inactive_fields = {name for name in model['fields'] if not any(
             edge['field'] == name and edge['name'] not in disabled and edge['rabi_rad_per_us'] > 0
             for edge in model['drives'])}
-        for column in coefficients.T:
-            diagonal = qutip.Qobj(np.diag(column))
-            liou = qutip.liouvillian(diagonal, []).full()
-            slope = transform @ liou @ self.basis
-            self.slopes.append(slope.real)
-            self.imaginary_slopes.append(slope.imag)
-        self.slopes = np.asarray(self.slopes)
-        self.imaginary_slopes = np.asarray(self.imaginary_slopes)
-        self.count = 0
-        self.metrics = {'max_trace_error': 0., 'max_hermiticity_error': 0., 'min_density_eigenvalue': 1.,
-                        'max_stationarity_residual': 0., 'max_stationarity_residual_rel': 0., 'max_condition_number': 0.}
-
-    def solve(self, detunings):
-        n = self.n
-        dim = n*n
-        generator = self.base + np.einsum('bf,fij->bij', detunings, self.slopes)
-        weight = np.mean(np.abs(generator), axis=(1, 2))
-        if not np.all(np.isfinite(generator)) or np.any(weight <= 0):
-            raise PhysicsCalculationError('LIT-003: invalid stationary generator.')
-        system = generator.copy()
-        system[:, 0, :] = 0
-        system[:, 0, :n] = weight[:, None]
-        rhs = np.zeros((len(detunings), dim, 1))
-        rhs[:, 0, 0] = weight
-        singular = np.linalg.svd(system, compute_uv=False)
-        if np.any(singular[:, -1] <= np.finfo(float).eps * dim * singular[:, 0]):
-            raise PhysicsCalculationError('LIT-003: unresolved numerical stationary rank.')
-        coordinates = np.linalg.solve(system, rhs)[..., 0]
-        rho = (coordinates @ self.basis.T).reshape((-1, n, n)).transpose(0, 2, 1)
-        trace = abs(np.trace(rho, axis1=1, axis2=2)-1)
-        herm = np.max(abs(rho-rho.conj().transpose(0, 2, 1)), axis=(1, 2))
-        eig = np.linalg.eigvalsh((rho+rho.conj().transpose(0, 2, 1))/2)[:, 0]
-        imaginary = self.complex_base.imag + np.einsum('bf,fij->bij', detunings, self.imaginary_slopes)
-        real_residual = np.einsum('bij,bj->bi', generator, coordinates)
-        imag_residual = np.einsum('bij,bj->bi', imaginary, coordinates)
-        residual = np.sqrt(np.sum(real_residual**2 + imag_residual**2, axis=1))
-        relative = residual / np.sqrt(np.sum(generator**2 + imaginary**2, axis=(1, 2)))
-        metrics = (trace, herm, eig, residual, relative, singular[:, 0]/singular[:, -1])
-        if not all(np.isfinite(v).all() for v in metrics) or (
-            trace.max() > gate.STEADY_STATE_TRACE_TOLERANCE or
-            herm.max() > gate.STEADY_STATE_HERMITICITY_TOLERANCE or
-            eig.min() < -gate.STEADY_STATE_POSITIVITY_TOLERANCE or
-            residual.max() > gate.STEADY_STATE_STATIONARITY_ABS_TOLERANCE or
-            relative.max() > gate.STEADY_STATE_STATIONARITY_REL_TOLERANCE):
-            raise PhysicsCalculationError('LIT-003: NUM-SS-001 rejected graph density state.')
-        for name, value in zip(self.metrics, metrics):
-            self.metrics[name] = min(self.metrics[name], float(value.min())) if name.startswith('min') else max(self.metrics[name], float(value.max()))
-        self.count += len(detunings)
-        return rho
 
     def response(self, detunings):
         p = self.probe
@@ -342,7 +284,8 @@ def execute_graph_literature(profile, diagnostics_only=False):
     doc = parse_graph_literature(profile.document()).document()
     root = Path(__file__).resolve().parents[1]
     paths = ('config/graph_literature.py', 'simulation/graph_literature_execution.py', 'utils/validation.py',
-             'physics/lindblad/solve_steady_state_direct.py', 'physics/lindblad/create_transit_reset_collapse_ops.py')
+             'physics/lindblad/solve_steady_state_direct.py', 'physics/lindblad/create_transit_reset_collapse_ops.py',
+             'physics/hamiltonian/resolved_operators.py')
     report = {'schema_version': 3, 'input_schema_version': 3, 'mode': 'literature', 'diagnostics_only': diagnostics_only,
               'measurement': {'mode': 'literature'}, 'source': doc['source'], 'model': doc['model'],
               'scope': 'Declared stationary rotating-frame tree, thermal Maxwell average, lumped optical transmission.',
