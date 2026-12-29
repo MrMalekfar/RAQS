@@ -32,12 +32,14 @@ class PublicationGuardTests(unittest.TestCase):
                                      lambda path: b"{}", lambda path: "100644", reviewed=True)
         self.assertEqual(bad, [])
 
-    def test_low_risk_docs_tests_and_preclassified_examples_need_no_owner_label(self):
+    def test_low_risk_docs_tests_examples_and_dev_deps_need_no_owner_label(self):
         entries = [("M", path) for path in (
             "docs/literature.md",
             "examples/noise002/profile.json",
             "examples/noise002/manifest.json",
             "tests/test_gui_jobs.py",
+            "requirements-dev.txt",
+            "requirements-gui.txt",
         )]
         _, bad = guard.check_entries(entries, self.policy, lambda path: b"{}",
                                      lambda path: "100644")
@@ -51,6 +53,7 @@ class PublicationGuardTests(unittest.TestCase):
             "examples/literature002/manifest.json",
             "rydberg_aoa/physics/example.py",
             "tests/fixtures/reference.json",
+            "requirements.txt",
         )
         entries = [("M", path) for path in paths]
         _, bad = guard.check_entries(entries, self.policy, lambda path: b"{}",

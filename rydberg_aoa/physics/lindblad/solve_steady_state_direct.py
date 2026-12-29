@@ -47,11 +47,13 @@ from __future__ import annotations
 import numpy as np
 import qutip
 
+from ...utils import validation as gate
 from ...utils.validation import validate_steady_state
 from ...exceptions import PhysicsCalculationError
 
 __all__ = ["solve_steady_state_direct", "solve_steady_state_hermitian",
-           "steady_state_diagnostics", "DetuningAffineSteadyState"]
+           "steady_state_diagnostics", "DetuningAffineSteadyState",
+           "AffineHermitianSteadyState"]
 
 # Documented trace-row weight conventions.
 _TRACE_WEIGHT_SCALE = "scale"   # mean |L| of the dense Liouvillian (default)
@@ -78,6 +80,12 @@ def _trace_functional(n: int) -> np.ndarray:
     e = np.zeros(n * n, dtype=complex)
     e[np.arange(n) * (n + 1)] = 1.0
     return e
+
+
+def _diagonal_commutator(diagonal):
+    """Diagonal of -i[diag(diagonal), ·] in column-stacked coordinates."""
+    diagonal = np.asarray(diagonal, dtype=float)
+    return -1j * (diagonal[:, None] - diagonal[None, :]).ravel(order="F")
 
 
 def _hermitian_basis(n: int) -> np.ndarray:
@@ -273,10 +281,8 @@ class DetuningAffineSteadyState:
         a = np.zeros(n); a[1:] = 1.0
         b = np.zeros(n); b[2:] = 1.0
         # column stacking: vec index of rho[i, j] is j * n + i
-        i = np.tile(np.arange(n), n)
-        j = np.repeat(np.arange(n), n)
-        self._gen_p = -1j * (a[i] - a[j])
-        self._gen_c = -1j * (b[i] - b[j])
+        self._gen_p = _diagonal_commutator(a)
+        self._gen_c = _diagonal_commutator(b)
         self._diag = np.arange(n * n)
 
     def coherence(self, delta_p, delta_c):
@@ -287,6 +293,92 @@ class DetuningAffineSteadyState:
         rho = _solve_trace_constrained(
             ldense, self.n, "scale", context="DetuningAffineSteadyState")[0]
         return complex(np.trace(self._obs @ rho))
+
+
+class AffineHermitianSteadyState:
+    """Certified batch stationary solve for a resolved affine Hamiltonian.
+
+    H(x) = H0 + diag(coefficients @ x); coefficients have shape (N, F)
+    and detunings shape (B, F), in supplied field order and rad/us.
+    Real Hermitian coordinates retain the graph backend's trace-row
+    replacement and rank threshold. The ordinary scalar, direct and
+    least-squares routes retain their own solver algorithms.
+    """
+
+    def __init__(self, H0, c_ops, coefficients, *, context="AffineHermitianSteadyState"):
+        if not H0.isherm:
+            raise ValueError(f"{context}: a Hermitian base Hamiltonian is required.")
+        self.n = n = H0.shape[0]
+        self.context = context
+        coefficients = np.asarray(coefficients)
+        if (coefficients.ndim != 2 or coefficients.shape[0] != n or coefficients.shape[1] == 0
+                or coefficients.dtype.kind not in "iuf" or not np.isfinite(coefficients).all()):
+            raise ValueError(f"{context}: finite real diagonal coefficients of shape (N, F) are required.")
+        self.field_count = coefficients.shape[1]
+        self.basis = _hermitian_basis(n)
+        transform = self.basis.conj().T
+        generator = qutip.liouvillian(H0, list(c_ops)).full()
+        self.complex_base = transform @ generator @ self.basis
+        self.base = self.complex_base.real
+        self.slopes = []
+        self.imaginary_slopes = []
+        for column in coefficients.T:
+            slope = transform @ (_diagonal_commutator(column)[:, None] * self.basis)
+            self.slopes.append(slope.real)
+            self.imaginary_slopes.append(slope.imag)
+        self.slopes = np.asarray(self.slopes)
+        self.imaginary_slopes = np.asarray(self.imaginary_slopes)
+        self.count = 0
+        self.metrics = {
+            'max_trace_error': 0., 'max_hermiticity_error': 0., 'min_density_eigenvalue': 1.,
+            'max_stationarity_residual': 0., 'max_stationarity_residual_rel': 0.,
+            'max_condition_number': 0.,
+        }
+
+    def solve(self, detunings):
+        detunings = np.asarray(detunings)
+        if (detunings.ndim != 2 or detunings.shape[1] != self.field_count or len(detunings) == 0
+                or detunings.dtype.kind not in "iuf" or not np.isfinite(detunings).all()):
+            raise ValueError(f"{self.context}: finite real detunings of shape (B, F) are required.")
+        n = self.n
+        dim = n*n
+        generator = self.base + np.einsum('bf,fij->bij', detunings, self.slopes)
+        weight = np.mean(np.abs(generator), axis=(1, 2))
+        if not np.all(np.isfinite(generator)) or not np.isfinite(weight).all() or np.any(weight <= 0):
+            raise PhysicsCalculationError(f'{self.context}: invalid stationary generator.')
+        system = generator.copy()
+        system[:, 0, :] = 0
+        system[:, 0, :n] = weight[:, None]
+        rhs = np.zeros((len(detunings), dim, 1))
+        rhs[:, 0, 0] = weight
+        singular = np.linalg.svd(system, compute_uv=False)
+        if np.any(singular[:, -1] <= np.finfo(float).eps * dim * singular[:, 0]):
+            raise PhysicsCalculationError(f'{self.context}: unresolved numerical stationary rank.')
+        coordinates = np.linalg.solve(system, rhs)[..., 0]
+        rho = (coordinates @ self.basis.T).reshape((-1, n, n)).transpose(0, 2, 1)
+        trace = abs(np.trace(rho, axis1=1, axis2=2)-1)
+        herm = np.max(abs(rho-rho.conj().transpose(0, 2, 1)), axis=(1, 2))
+        eig = np.linalg.eigvalsh((rho+rho.conj().transpose(0, 2, 1))/2)[:, 0]
+        imaginary = self.complex_base.imag + np.einsum('bf,fij->bij', detunings, self.imaginary_slopes)
+        real_residual = np.einsum('bij,bj->bi', generator, coordinates)
+        imag_residual = np.einsum('bij,bj->bi', imaginary, coordinates)
+        residual = np.sqrt(np.sum(real_residual**2 + imag_residual**2, axis=1))
+        relative = residual / np.sqrt(np.sum(generator**2 + imaginary**2, axis=(1, 2)))
+        metrics = (trace, herm, eig, residual, relative, singular[:, 0]/singular[:, -1])
+        if not all(np.isfinite(v).all() for v in metrics) or (
+            trace.max() > gate.STEADY_STATE_TRACE_TOLERANCE or
+            herm.max() > gate.STEADY_STATE_HERMITICITY_TOLERANCE or
+            eig.min() < -gate.STEADY_STATE_POSITIVITY_TOLERANCE or
+            residual.max() > gate.STEADY_STATE_STATIONARITY_ABS_TOLERANCE or
+            relative.max() > gate.STEADY_STATE_STATIONARITY_REL_TOLERANCE):
+            raise PhysicsCalculationError(f'{self.context}: NUM-SS-001 rejected stationary density state.')
+        for name, value in zip(self.metrics, metrics):
+            if name.startswith('min'):
+                self.metrics[name] = min(self.metrics[name], float(value.min()))
+            else:
+                self.metrics[name] = max(self.metrics[name], float(value.max()))
+        self.count += len(detunings)
+        return rho
 
 
 def solve_steady_state_direct(H, c_ops, trace_weight: str = "scale",
