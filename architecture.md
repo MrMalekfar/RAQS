@@ -18,3 +18,5 @@ All package paths in this table are under `rydberg_aoa/`. Profile parsers and ex
 Ordinary inputs are declared in profiles. `outputs/` contains generated results. Active tests use declared fixtures independently of historical runs. The two root baselines support regression contracts and must retain their original values when investigating failures.
 
 Temporal workers certify density matrices before consuming observables. The direct steady-state solver and the adaptive Doppler affine kernel share the trace-constrained solve and NUM-SS-001 certification. The optimized Doppler path compares reference coherences at every scan point before using the kernel. DoA grid estimators retain the discrete peak in diagnostics alongside the refined estimate.
+
+See the [versioned scientific model interface](docs/model-contract.md) for basis, operators, supported route boundaries and proposed stationary interfaces for v0.4.0.
