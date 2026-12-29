@@ -87,7 +87,7 @@ jobs:
           }
           Get-Content -LiteralPath $smokeLog -ErrorAction Stop
       - name: Upload tested installer
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: RAQS-Windows-x64
           path: outputs/windows-installer/RAQS-Setup.exe
