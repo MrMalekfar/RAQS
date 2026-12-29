@@ -9,6 +9,9 @@ RAQS is research software for modeling the RF response of a Rydberg-atom receive
 
 ## Getting started
 
+For Windows x64, see [installation, update channels and rollback](docs/updates.md).
+The first upgrade from v0.2.0 requires a manual installation.
+
 On Windows, extract the complete repository ZIP to a writable folder. Install 64-bit Python 3.11 with Python Launcher, then double-click **Launch RAQS GUI.cmd**. The launcher creates the project environment and installs its dependencies. The first launch needs internet access and may take several minutes. [Python for Windows](https://www.python.org/downloads/release/python-3119/) · [Desktop guide](docs/gui.md)
 
 The **Windows installer** GitHub Actions workflow builds a standalone installer. [Build, test and download instructions](docs/gui.md#building-and-testing-the-installer)

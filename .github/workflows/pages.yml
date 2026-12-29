@@ -1,0 +1,47 @@
+name: Versioned handbook
+on:
+  pull_request:
+    paths:
+      - 'docs/handbook.html'
+      - 'scripts/build_pages.py'
+      - '.github/workflows/pages.yml'
+      - 'rydberg_aoa/version.py'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  handbook:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the release guide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python scripts/build_pages.py)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+            test "$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
+          fi
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: outputs/pages
+  deploy:
+    needs: handbook
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy stable handbook
+        id: deployment
+        uses: actions/deploy-pages@v4

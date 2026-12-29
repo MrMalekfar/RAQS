@@ -233,3 +233,12 @@ jobs:
             --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             --verify-tag --title "RAQS $GITHUB_REF_NAME" --generate-notes \
             --notes 'Download RAQS-Setup.exe for Windows x64. The runtime dependencies are included. Verify the installer using SHA256SUMS.txt.'
+
+  documentation:
+    needs: release
+    if: github.ref_type == 'tag' && !contains(github.ref_name, '-')
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

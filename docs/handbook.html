@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAQS @VERSION@ · Workbench guide</title>
+<style>
+:root {font: 17px/1.65 system-ui,sans-serif; color:#162c3c; background:#f7fafb}
+body {margin:0 auto; max-width:68rem; padding:2rem 5vw}
+header {border-bottom:1px solid #bbcdd5; padding-bottom:1rem}
+h1,h2 {line-height:1.2; letter-spacing:-.03em}
+h1 {font-size:clamp(2rem,5vw,3.8rem); margin:.4em 0}
+h2 {margin-top:2rem}
+main {display:grid; grid-template-columns:14rem minmax(0,1fr); gap:3rem}
+a {color:#006967; text-underline-offset:.2em}
+nav {align-self:start; position:sticky; top:1rem; margin-top:2rem}
+nav a {display:block; padding:.35em 0}
+code {font-size:.92em; overflow-wrap:anywhere}
+pre {overflow:auto; color:#edfafa; background:#153444; padding:1rem; border-radius:.4rem}
+article {max-width:45rem}
+footer {margin-top:3rem; padding-top:1rem; border-top:1px solid #bbcdd5}
+@media(max-width:760px){main{display:block}nav{position:static}nav a{display:inline-block;margin-right:1em}}
+</style>
+<header>RAQS / v@VERSION@ &nbsp; · &nbsp; <a href="@REPO@/releases/tag/v@VERSION@">Release notes</a>
+<h1>Research Workbench guide</h1>
+Run a sensing profile, inspect the saved evidence and compare published spectra.</header>
+<main>
+<nav aria-label="Contents">
+<a href="#install">Install on Windows</a>
+<a href="#first">First calculation</a>
+<a href="#profiles">Profiles and results</a>
+<a href="#update">Update or roll back</a>
+<a href="#api">Python and CLI</a>
+<a href="#benchmarks">Benchmark limits</a>
+</nav>
+<article>
+<h2 id="install">Install on Windows</h2>
+<p>Download <a href="@REPO@/releases/download/v@VERSION@/RAQS-Setup.exe">RAQS-Setup.exe</a>
+for Windows x64 and its <a href="@REPO@/releases/download/v@VERSION@/SHA256SUMS.txt">checksum</a>.
+In PowerShell, compare the output of <code>Get-FileHash .\RAQS-Setup.exe</code>
+with the checksum. Run Setup for your account and open RAQS Research Workbench
+from Start. Check the version under Help → About RAQS.</p>
+<h2 id="first">First calculation</h2>
+<p>Use the default <a href="@TREE@/examples/lab006/experimental_near_resonant.json">near-resonant example</a>.
+Choose a writable results folder in Documents and select <strong>Start Calculation</strong>.
+Inspect the estimated angle against the simulated target of −30°. This example uses a
+single source and three sensing paths. It checks simulated phase preservation.</p>
+<h2 id="profiles">Profiles and results</h2>
+<p>Use <a href="@TREE@/examples/README.md">the profile catalog</a> to select a case.
+Use Run Diagnostics to inspect a declared ladder, Start Calculation for sensing,
+or Run Spectrum for a Literature profile. Save edits as a separate JSON file.
+Keep the whole result folder including profile.json, manifest.json, reports and arrays
+so Open Result can verify it later. Use a fresh output directory for each CLI run.</p>
+<h2 id="update">Update or roll back</h2>
+<p>Versions through 0.2.0 need one manual upgrade. Later versions support
+Help → Check for Updates. Stable is selected by default. Daily checks and preview
+versions are opt-in. Read the notes, save your work and finish active calculations.
+Choose Download and install, then confirm Setup after verification. Cancel or retry
+from the same dialog. Failed signature or digest verification stops installation.</p>
+<p>Keep profiles and results outside the installation directory. For rollback, close
+RAQS and run the verified installer for your previous version in the same folder.
+Confirm the version in About and reopen a saved result. See the
+<a href="@TREE@/docs/updates.md">update and recovery guide</a>.</p>
+<h2 id="api">Python and CLI</h2>
+<p>From the matching source checkout with Python 3.11 and
+<code>requirements.txt</code> installed, run the following in a fresh process.</p>
+<pre><code>from rydberg_aoa.config.run_profile import load_run_profile
+from rydberg_aoa.simulation.profile_execution import execute_profile
+
+profile = load_run_profile("examples/lab006/prescribed_reference.json")
+result = execute_profile(profile, diagnostics_only=True)</code></pre>
+<p>The loader validates the JSON declaration. Execution initializes physical inputs
+explicitly. Run each ordinary profile in a new interpreter. Use the CLI to persist
+the complete result and its provenance.</p>
+<pre><code>python main.py --profile examples/lab006/prescribed_reference.json --diagnostics-only --no-plots --output-dir outputs/first-run</code></pre>
+<p><a href="@TREE@/docs/usage.md">Execution, array shapes and units</a></p>
+<h2 id="benchmarks">Benchmark limits</h2>
+<p>Shi (2021) is a theoretical equation comparison. Su (2025) uses digitized data
+and exploratory model candidates. Interpret linewidth and angular residuals with
+the extraction uncertainty and convergence diagnostics. These comparisons do
+not establish hardware accuracy. See the <a href="@TREE@/docs/literature.md">Literature guide</a>
+and <a href="@TREE@/docs/benchmark-registry.json">benchmark registry</a>.</p>
+</article></main>
+<footer><a href="@TREE@/README.md">Source guide · v@VERSION@</a> &nbsp; · &nbsp;
+<a href="@REPO@/releases">All versions</a></footer>
+</html>
