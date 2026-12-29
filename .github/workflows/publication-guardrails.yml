@@ -1,11 +1,14 @@
 name: Publication guardrails
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 permissions:
   contents: read
 jobs:
   publication:
+    if: >-
+      (github.event.action != 'labeled' && github.event.action != 'unlabeled') ||
+      github.event.label.name == 'guardrail-reviewed'
     name: Publication policy
     runs-on: ubuntu-latest
     timeout-minutes: 10

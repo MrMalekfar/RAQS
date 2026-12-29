@@ -86,6 +86,15 @@ class PublicationGuardTests(unittest.TestCase):
         self.assertFalse(guard.test_acceptance_change_requires_review(
             b"@@ -1 +1 @@\n-input_frequency = 10.0\n+input_frequency = 12.0\n", "M"))
 
+    def test_publication_workflow_only_rechecks_on_relevant_label_events(self):
+        workflow = (guard.ROOT / ".github" / "workflows" / "publication-guardrails.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("ready_for_review", workflow)
+        self.assertIn("github.event.action != 'labeled'", workflow)
+        self.assertIn("github.event.action != 'unlabeled'", workflow)
+        self.assertIn("github.event.label.name == 'guardrail-reviewed'", workflow)
+
     def test_outbound_test_assertion_change_is_protected_without_owner_label(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
