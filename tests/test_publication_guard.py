@@ -114,6 +114,43 @@ class PublicationGuardTests(unittest.TestCase):
                 for path, reason in bad
             ), bad)
 
+    def test_outbound_main_sync_does_not_reclassify_upstream_changes_as_pr_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(["git", "-C", directory, *args])
+
+            git("init", "-q")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "RAQS test")
+            (root / "README.md").write_text("base", encoding="utf-8")
+            git("add", "README.md")
+            git("commit", "-qm", "base")
+            base = git("rev-parse", "HEAD").decode().strip()
+            git("branch", "-M", "main")
+
+            upstream_doc = root / "docs" / "model-contract.md"
+            upstream_doc.parent.mkdir()
+            upstream_doc.write_text("model contract", encoding="utf-8")
+            git("add", "docs/model-contract.md")
+            git("commit", "-qm", "update protected main documentation")
+            upstream = git("rev-parse", "HEAD").decode().strip()
+
+            git("checkout", "-qb", "feature", base)
+            ordinary_doc = root / "docs" / "literature.md"
+            ordinary_doc.parent.mkdir()
+            ordinary_doc.write_text("ordinary documentation", encoding="utf-8")
+            git("add", "docs/literature.md")
+            git("commit", "-qm", "edit ordinary documentation")
+            git("merge", "--no-ff", "main", "-m", "sync main")
+
+            with patch.object(guard, "ROOT", root):
+                paths, bad, count = guard.check_range(upstream, "HEAD", self.policy, (), False)
+            self.assertEqual(count, 2)
+            self.assertEqual(paths, {"docs/literature.md"})
+            self.assertEqual(bad, [])
+
     def test_credential_in_filename_rejected_and_redacted(self):
         token = "gh" + "p_" + "A" * 36
         path = f"tests/{token}.py"

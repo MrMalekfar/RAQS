@@ -260,13 +260,23 @@ def check_range(base, head, policy, scopes, reviewed):
     commits = git("rev-list", "--reverse", base + ".." + head).decode().splitlines()
     paths, violations = set(), []
     for commit in commits:
-        entries = list(changed_entries(git("diff-tree", "--root", "-m", "--no-commit-id", "-r",
-                                           "--name-status", "-z", "--no-renames", commit)))
         parents = git("rev-list", "--parents", "-n", "1", commit).decode().split()[1:]
+        if len(parents) > 1:
+            entries = list(changed_entries(git("show", "--format=", "--name-status", "-z",
+                                               "--no-renames", "--remerge-diff", commit)))
 
-        def diff_for_path(path):
-            return b"".join(git("diff", "--no-ext-diff", "--unified=0", parent, commit,
-                               "--", path) for parent in parents)
+            def diff_for_path(path):
+                return git("show", "--format=", "--no-ext-diff", "--unified=0",
+                            "--remerge-diff", commit, "--", path)
+        else:
+            entries = list(changed_entries(git("diff-tree", "--root", "--no-commit-id", "-r",
+                                               "--name-status", "-z", "--no-renames", commit)))
+
+            def diff_for_path(path):
+                if not parents:
+                    return b""
+                return git("diff", "--no-ext-diff", "--unified=0", parents[0], commit,
+                            "--", path)
 
         criteria_paths = changed_test_criteria_paths(entries, diff_for_path)
         affected, problems = check_entries(entries, policy,
