@@ -11,9 +11,10 @@ induced transparency (EIT) sensor with:
 Reference: Bussey et al. (2024), "Numerical model of N-level cascade systems"
 """
 
-import numpy as np  # np.sqrt for collapse operator normalization
-import qutip as qt  # qt.basis for Fock states, qt.Qobj for operators
+import numpy as np  # RF conjugation and rate validation
+import qutip as qt  # probe observable in the ordered basis
 
+from .resolved_operators import resolved_hamiltonian, resolved_collapse_ops
 from ..lindblad.create_transit_reset_collapse_ops import create_transit_reset_collapse_ops
 from ...arc.prepared_decay import PreparedRadiativeGraph
 from ...config.laboratory import _integer, _real
@@ -138,21 +139,6 @@ def create_sensor_model(
     if transit_rate_per_us is not None:
         transit_rate_per_us = _real(transit_rate_per_us, 'transit rate [1/us]', nonnegative=True)
 
-    # --- BASIS STATES ---
-    # {|1⟩, |2⟩, |3⟩, |4⟩} — Fock basis for the 4-level cascade system
-    # |i⟩ = qt.basis(4, i) is a 4×1 column vector with 1 at position i
-    s1, s2, s3, s4 = [qt.basis(4, i) for i in range(4)]
-
-    # --- ATOMIC TRANSITION (LADDER) OPERATORS ---
-    # σ_{ij} = |i⟩⟨j| — Transition operator from |j⟩ to |i⟩
-    # σ_{21} = |2⟩⟨1|, σ_{12} = σ_{21}^† = |1⟩⟨2|
-    s12 = s1 * s2.dag()  # σ_{12} = |1⟩⟨2| — Lowering operator for |2⟩→|1⟩
-    s21 = s12.dag()      # σ_{21} = |2⟩⟨1| — Raising operator for |1⟩→|2⟩ (probe coherence)
-    s23 = s2 * s3.dag()  # σ_{23} = |2⟩⟨3| — Lowering operator for |3⟩→|2⟩
-    s32 = s23.dag()      # σ_{32} = |3⟩⟨2| — Raising operator for |2⟩→|3⟩ (coupling coherence)
-    s34 = s3 * s4.dag()  # σ_{34} = |3⟩⟨4| — Lowering operator for |4⟩→|3⟩
-    s43 = s34.dag()      # σ_{43} = |4⟩⟨3| — Raising operator for |3⟩→|4⟩ (RF coherence)
-
     # --- DETUNING HAMILTONIAN (ROTATING FRAME, ℏ = 1) ---
     # RF-DIR-001C - energy-oriented RF rotating frame (oracle:
     # tests/test_rfdir001c_hamiltonian_direction.py, independent two-state RWA).
@@ -176,70 +162,29 @@ def create_sensor_model(
             )
         if rf_orientation.is_downward:
             rf_sign = -1.0
-    # H_det = sum_i Delta_i |i><i| (rotating frame, hbar = 1); Bussey et al.
-    # (2024) Eq. (2) diag(0, D_p, D_p+D_c, D_p+D_c+D_rf) is the upward/legacy form.
-    H_detuning = (delta_p) * s2.proj() + \
-                 (delta_p + delta_c) * s3.proj() + \
-                 (delta_p + delta_c + rf_sign * delta_rf) * s4.proj()
+    # The physical ladder accepts real optical Rabi amplitudes and a
+    # complex RF amplitude in the historical upper-right convention.
+    # Convert that RF amplitude to the shared forward (target, source)
+    # convention before assembling the conjugate pair.
+    if not np.isreal(omega_p) or not np.isreal(omega_c):
+        raise PhysicsConfigurationError('The prepared ladder requires real optical Rabi amplitudes.')
+    H = resolved_hamiltonian(
+        (0., delta_p, delta_p + delta_c, delta_p + delta_c + rf_sign * delta_rf),
+        ((0, 1, omega_p), (1, 2, omega_c), (2, 3, np.conj(omega_rf_lo))),
+        dtype='csr',
+    )
 
-    # --- INTERACTION HAMILTONIAN (RWA, ℏ = 1) ---
-    # H_int = -½ Σ_i Ω_i (σ_{i+1,i} + σ_{i,i+1})  — Dipole interaction in RWA
-    # Following Bussey et al. (2024) Eq. (3): off-diagonals are -Ω/2 for each coupled pair
-    H_int = -0.5 * (omega_p * s21 + omega_p * s12 +       # Ω_p coupling |1⟩↔|2⟩
-                    omega_c * s32 + omega_c * s23 +       # Ω_c coupling |2⟩↔|3⟩
-                    np.conj(omega_rf_lo) * s43 + omega_rf_lo * s34)  # Ω_rf coupling |3⟩↔|4⟩
-
-    # --- TOTAL HAMILTONIAN ---
-    H = H_detuning + H_int
-
-    # --- COLLAPSE OPERATORS (LINDBLAD MASTER EQUATION) ---
-    # Lindblad superoperator: 𝒟[ρ] = Σ_i (C_i ρ C_i^† - ½{C_i^† C_i, ρ})
-    c_ops = []
-
-    # 1. Population transfers (quantum jumps) — C_γ = √γ |i⟩⟨j|
+    # Adapt exclusive population declarations to zero-based directed
+    # channels. Ladder/energy orientation is resolved here, never by the
+    # common operator builder. Preserve original channel order.
     if population_jumps is not None:
-        for source, target, rate in population_jumps:
-            if rate > 0:
-                jump = qt.basis(4, target - 1) * qt.basis(4, source - 1).dag()
-                c_ops.append(np.sqrt(rate) * jump)
+        jumps = [(source - 1, target - 1, rate) for source, target, rate in population_jumps]
     elif isinstance(gammas, PreparedRadiativeGraph):
-        for edge in gammas.edges:
-            if edge.rate_per_us > 0:
-                jump = qt.basis(4, edge.target) * qt.basis(4, edge.source).dag()
-                c_ops.append(np.sqrt(edge.rate_per_us) * jump)
+        jumps = [(edge.source, edge.target, edge.rate_per_us) for edge in gammas.edges]
     else:
-        if gammas[0] > 0:
-            c_ops.append(np.sqrt(gammas[0]) * s12)  # C_21 = √γ_21 · σ_{12} — |2⟩→|1⟩ decay
-        if gammas[1] > 0:
-            c_ops.append(np.sqrt(gammas[1]) * s23)  # C_32 = √γ_32 · σ_{23} — |3⟩→|2⟩ decay
-        if gammas[2] > 0:
-            if rf_orientation is None:
-                # Legacy (pre-RF-DIR-001B) ladder-index jump — bit-identical.
-                c_ops.append(np.sqrt(gammas[2]) * s34)  # C_43 = √γ_43 · σ_{34} — |4⟩→|3⟩ decay
-            else:
-                # RF-DIR-001B: the RF-edge jump follows the ENERGY order.
-                upper_index = int(rf_orientation.upper_ladder_index)
-                lower_index = int(rf_orientation.lower_ladder_index)
-                if {upper_index, lower_index} != {3, 4}:
-                    raise ValueError(
-                        "rf_orientation must describe the |3> <-> |4> RF edge "
-                        f"(got upper={upper_index}, lower={lower_index}). "
-                        "RF-DIR-001B/F05: no silent substitution."
-                    )
-                rf_jump = (qt.basis(4, lower_index - 1)
-                           * qt.basis(4, upper_index - 1).dag())  # |lower><upper|
-                c_ops.append(np.sqrt(gammas[2]) * rf_jump)
-
-    # 2. Pure Dephasing Operators — C_deph = √γ_deph |i⟩⟨i|
-    # Dephasing on level |2⟩ (linewidth and collisions)
-    if dephasing_rates_list[0] > 0:
-        c_ops.append(np.sqrt(dephasing_rates_list[0]) * s2.proj())  # C_deph2 = √γ_deph2 · |2⟩⟨2|
-    # Dephasing on level |3⟩ (intermediate state broadening)
-    if dephasing_rates_list[1] > 0:
-        c_ops.append(np.sqrt(dephasing_rates_list[1]) * s3.proj())  # C_deph3 = √γ_deph3 · |3⟩⟨3|
-    # Dephasing on level |4⟩ (Rydberg state broadening)
-    if dephasing_rates_list[2] > 0:
-        c_ops.append(np.sqrt(dephasing_rates_list[2]) * s4.proj())  # C_deph4 = √γ_deph4 · |4⟩⟨4|
+        rf_source, rf_target = (3, 2) if rf_orientation is None else (_upper - 1, _lower - 1)
+        jumps = [(1, 0, gammas[0]), (2, 1, gammas[1]), (rf_source, rf_target, gammas[2])]
+    c_ops = resolved_collapse_ops(4, jumps, dephasing_rates_list)
 
     # 3. Transit loss/repopulation (DPH-002B) — C_j = √Γ_t |1⟩⟨j|, j = 1..4
     # Effective Markovian reset channel: Σ_j D[C_j](ρ) = Γ_t(|1⟩⟨1|Tr ρ − ρ).
@@ -251,6 +196,6 @@ def create_sensor_model(
     # --- OBSERVABLE: PROBE COHERENCE ---
     # ⟨σ_{21}⟩ = Tr[ρ · σ_{21}] — Probe coherence used to compute susceptibility
     # χ ∝ ⟨σ_{21}⟩ / Ω_p  — Linear susceptibility from probe coherence (Bussey et al. Eq. 8)
-    obs_probe_coherence = s21
+    obs_probe_coherence = qt.basis(4, 1) * qt.basis(4, 0).dag()
 
     return H, c_ops, obs_probe_coherence
