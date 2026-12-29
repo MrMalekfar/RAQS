@@ -8,3 +8,5 @@ as proposals. Do not copy private research files or raw run outputs here.
 
 - [0001: Agent development foundation](0001-agent-development-foundation.md)
 - [0002: Signed desktop updates (proposed)](0002-signed-updates.md)
+
+- [0003: Versioned scientific model interface (proposed)](0003-model-contract.md)
