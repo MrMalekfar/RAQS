@@ -71,6 +71,6 @@ def test_two_fresh_qt_jobs_and_cli_equivalence(tmp_path):
         for key in ('tlist', 'time_traces', 'if_snapshots', 'sample_covariance'):
             np.testing.assert_array_equal(gui_arrays[key], cli_arrays[key])
     manifest = json.loads((sensing_directory / 'manifest.json').read_text())
-    assert manifest['packages']['ARC-Alkali-Rydberg-Calculator'] == '3.9.0'
+    assert manifest['packages']['ARC-Alkali-Rydberg-Calculator'] == '3.10.2'
     window.dirty = False
     window.close()
