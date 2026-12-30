@@ -19,3 +19,22 @@ and defaults are unchanged by M01. Record actual verification in the linked
 PR and revisit the decision if a future model needs a different frame,
 state-space or population budget. A new profile version requires explicit
 compatibility and migration evidence.
+
+## Proposed addendum — 2026-12-30
+
+[A01 issue #57](https://github.com/MrMalekfar/RAQS/issues/57) proposes
+[section 7 of the model contract](../model-contract.md#7-multilevel-state-preparation-and-transition-selection)
+on the v0.4.0 baseline (ba9137d). It specifies declared state preparation,
+transition selection and external reservoir assumptions within existing routes.
+
+This contract preserves existing profile meanings, defaults and numerical
+baselines. It does not introduce a new schema, runtime capability or general
+optical pumping. Alternatives include a separate multilevel contract or a
+new profile schema. Extending the existing contract keeps its conventions
+and compatibility boundaries together without prematurely exposing behavior.
+Open-system preparation, return and loss models remain for A03.
+
+The proposed contract is supported by
+`tests/test_multilevel_preparation_contract.py` within its declared scope.
+Independent scientific and maintainer review of the contract, test evidence
+and compatibility are required before acceptance.
