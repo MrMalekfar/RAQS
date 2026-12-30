@@ -45,7 +45,13 @@ The installer is written to `outputs/windows-installer/RAQS-Setup.exe`. This wor
 
 Use the Cs133 IF-only template for a single-path IF example. The summary explicitly says DoA was not requested. For a prescribed diagnostics-only template, calculation is disabled because no sensing execution is declared; diagnostics remains available.
 
-Use the Literature · Shi 2021 template for effective four-state stationary spectra and pole studies. Its Run Spectrum action executes the requested analyses, and Diagnostics inspects the declaration. The effective model has its own source, rates, units and scan definitions. Advanced structure edits the directed jumps, assumptions and individual analyses. The summary identifies the source and certified stationary states. The Literature · Su 2025 (candidate) template loads a schema-3 thermal angle spectrum. Import the four-state branched JSON to study the second optical branch; Advanced structure edits graph drives, scan angles and quadrature controls. See [literature reproduction](literature.md) for quantitative reference comparisons.
+Use the Literature · Shi 2021 template for effective four-state stationary spectra and pole studies. Run Spectrum executes the declared analyses, and Diagnostics inspects them. The summary identifies the source and certified stationary states.
+
+The Literature · Su 2025 (candidate) template loads a schema-3 thermal angle spectrum. Import the four-state branched JSON to study the second optical branch.
+
+The Literature · Jing 2020 template provides the finite-probe resonant LO equation case. For the pinned benchmark, run the original profile file directly. Editing and saving it can change its hash and invalidate the benchmark pin.
+
+The form edits existing state labels, directed jumps, assumptions, analyses, graph drives, scan angles and quadrature controls. It displays composite Literature lists of up to 32 entries. Use Advanced structure to change their structure or edit lists with more than 32 entries. Numeric and text arrays use tables. The core parser validates values and model combinations. Reference and benchmark JSON files supply comparison data and policy for a completed run. See [literature reproduction](literature.md) for quantitative comparisons.
 
 ## Configuration and optional effects
 

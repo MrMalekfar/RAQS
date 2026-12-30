@@ -96,6 +96,7 @@ def build_workbench(w, root, text_view):
                         ('Thermal spectrum · experimental', 'lab007/experimental_full.json'),
                         ('IF-only · Cs133 reference', 'atom001/cs133_prescribed.json'),
                         ('Literature · Shi 2021', 'literature002/shi2021.json'),
+                        ('Literature · Jing 2020', 'literature004/jing2020_resonant_lo.json'),
                         ('Literature · Su 2025 (candidate)', 'literature003/su2025_main_peak.json')]:
         w.template_choice.addItem(label, file)
     w.new_button = QPushButton('&New Profile'); w.new_button.clicked.connect(w.new_profile)

@@ -12,7 +12,14 @@ from PySide6.QtWidgets import (
 
 def unit_for(path):
     name = next((part for part in reversed(path) if isinstance(part, str)), '')
-    if any(part in ('rabi_rad_per_us', 'detunings_rad_per_us', 'overrides_rad_per_us', 'scan_rad_per_us') for part in path):
+    literature_units = {'coherence_atol': 'us/rad', 'atom_mass_kg': 'kg', 'velocity_scale_ms': 'm/s',
+                        'density_m3': '1/m³', 'dipole_c_m': 'C m', 'phase_rad': 'rad'}
+    if path and path[0] in ('model', 'analyses') and name in literature_units:
+        return literature_units[name]
+    if path[:2] in (('model', 'rabi_rad_per_us'), ('model', 'detunings_rad_per_us')):
+        return 'rad/us'
+    if len(path) == 4 and path[0] == 'analyses' and isinstance(path[1], int) and path[2] in (
+            'overrides_rad_per_us', 'scan_rad_per_us'):
         return '' if name == 'count' else 'rad/us'
     for suffix, unit in (('_rad_per_us', 'rad/us'), ('_per_us', '1/us'), ('_mhz', 'MHz'), ('_hz', 'Hz'),
                          ('_nm', 'nm'), ('_mw', 'mW'), ('_mm', 'mm'),
@@ -45,11 +52,26 @@ def field_label(key):
              'rydberg1_mj': 'Rydberg 1 mJ', 'rydberg2_mj': 'Rydberg 2 mJ'}
     if key in exact:
         return exact[key]
-    for suffix in ('_per_us', '_mhz', '_hz', '_nm', '_mw', '_mm', '_us', '_deg', '_m', '_k', '_vm'):
+    for suffix in ('_rad_per_us', '_per_us', '_mhz', '_hz', '_nm', '_mw', '_mm', '_us', '_deg', '_m', '_k', '_vm'):
         if key.endswith(suffix):
             key = key[:-len(suffix)]
             break
     return key.replace('_', ' ').capitalize()
+
+
+LITERATURE_LABELS = {
+    'source': 'Source & assumptions', 'model': 'Effective model', 'analyses': 'Stationary analyses',
+    'state_labels': 'State labels (basis order)', 'population_jumps': 'Directed population jumps',
+    'drives': 'Coherent drives', 'rabi_rad_per_us': 'Rabi frequency', 'detunings_rad_per_us': 'Detunings',
+    'dephasing_rates_per_us': 'Pure dephasing rates (excited-state order)', 'transit_rate_per_us': 'Transit reset rate',
+    'scan_rad_per_us': 'Uniform scan', 'values_rad_per_us': 'Explicit scan values',
+    'overrides_rad_per_us': 'Fixed overrides', 'density_m3': 'Density', 'dipole_c_m': 'Effective probe dipole',
+    'phase_rad': 'Phase', 'atom_mass_kg': 'Atom mass', 'velocity_scale_ms': 'Velocity scale',
+    'coherence_atol': 'Coherence absolute tolerance', 'coherence_rtol': 'Coherence relative tolerance',
+    'metric_rtol': 'Metric relative tolerance', 'rf_detuning_sign': 'RF detuning sign',
+    'optical_readout': 'Optical readout', 'reference_drives_off': 'Drives off for reference',
+    'peak_window_rad_per_us': 'Peak search window', 'angles_deg': 'Scan angles',
+}
 
 
 class ProfileEditor(QWidget):
@@ -115,22 +137,54 @@ class ProfileEditor(QWidget):
             scroll.setWidgetResizable(True)
             scroll.setWidget(page)
             self.pages.addWidget(scroll)
-            self.sections.addItem(SECTION_NAMES.get(name, name.replace('_', ' ').title()))
+            title = LITERATURE_LABELS.get(name) if document.get('mode') == 'literature' else None
+            self.sections.addItem(title or SECTION_NAMES.get(name, name.replace('_', ' ').title()))
         if self.pages.count() > 1:
             self.sections.setCurrentRow(1)
+
+    def literature_records(self, value):
+        return (self.document.get('mode') == 'literature' and isinstance(value, list) and bool(value)
+                and all(isinstance(item, dict) for item in value))
+
+    def label_for(self, path):
+        key = path[-1]
+        if self.document.get('mode') == 'literature':
+            if len(path) == 3 and path[:2] == ('model', 'fields'):
+                return key
+            if key in ('source', 'target') and path[:2] in (('model', 'drives'), ('model', 'population_jumps')):
+                return f'{key.capitalize()} state (1-based)'
+            return LITERATURE_LABELS.get(key, field_label(key))
+        return field_label(key)
 
     def add_fields(self, form, path, value):
         if isinstance(value, dict):
             for key, child in value.items():
                 child_path = (*path, key)
-                if isinstance(child, dict):
-                    group = QGroupBox(key.replace('_', ' ').title())
+                if isinstance(child, dict) or self.literature_records(child):
+                    title = (self.label_for(child_path) if self.document.get('mode') == 'literature'
+                             else key.replace('_', ' ').title())
+                    group = QGroupBox(title)
                     nested = QFormLayout(group)
                     self.add_fields(nested, child_path, child)
                     form.addRow(group)
                 else:
-                    form.addRow(field_label(key) + (f' [{unit_for(child_path)}]' if unit_for(child_path) else ''),
+                    unit = unit_for(child_path)
+                    form.addRow(self.label_for(child_path) + (f' [{unit}]' if unit else ''),
                                 self.control_row(child_path, child))
+        elif self.literature_records(value):
+            # Large composite collections use the existing tree editor instead
+            # of eagerly allocating a separate widget for every scalar field.
+            if len(value) > 32:
+                note = QLabel(f'{len(value)} entries. Use Advanced structure to edit this collection.')
+                note.setWordWrap(True)
+                form.addRow(note)
+                return
+            item_name = {'analyses': 'Analysis', 'drives': 'Drive', 'population_jumps': 'Jump'}.get(path[-1], 'Entry')
+            for index, item in enumerate(value):
+                group = QGroupBox(f'{item_name} {index + 1}')
+                nested = QFormLayout(group)
+                self.add_fields(nested, (*path, index), item)
+                form.addRow(group)
         else:
             form.addRow(self.control_row(path, value))
 
@@ -167,7 +221,10 @@ class ProfileEditor(QWidget):
             row.addWidget(duplicate); row.addWidget(remove); row.addStretch(); layout.addLayout(row)
         error = QLabel(); error.setObjectName('fieldError'); error.setWordWrap(True); error.hide()
         self.errors[path] = error; layout.addWidget(error)
-        control.setToolTip('.'.join(map(str, path)))
+        tooltip = '.'.join(map(str, path))
+        if control.toolTip():
+            tooltip += '\n' + control.toolTip()
+        control.setToolTip(tooltip)
         return wrapper
 
     def make_control(self, path, value):
@@ -186,6 +243,19 @@ class ProfileEditor(QWidget):
             choices = [('Explicit rates', 'explicit'), ('Thermal budget', 'thermal_budget')]
         elif path == ('measurement', 'mode'):
             choices = [('Angle of arrival', 'aoa'), ('IF-only', 'if_only')]
+        elif self.document.get('mode') == 'literature':
+            if path[0] == 'analyses' and key in ('backend', 'pole_axis', 'axis'):
+                from rydberg_aoa.config.literature_profile import _AXES, _BACKENDS, _POLE_AXES
+                analysis = self.document['analyses'][path[1]]
+                options = {'backend': _BACKENDS, 'pole_axis': _POLE_AXES,
+                           'axis': ('rf_rabi',) if analysis['kind'] == 'poles' else sorted(_AXES)}
+                choices = [(name, name) for name in options[key]]
+            elif key == 'method' and path[-2] == 'quadrature':
+                choices = [(name, name) for name in ('convolution', 'tensor')]
+            elif key == 'application' and path[-2] == 'overlap':
+                choices = [(name, name) for name in ('density', 'interaction_path')]
+            elif key == 'rf_detuning_sign':
+                choices = [('−1', -1), ('+1', 1)]
         if choices is not None:
             control = QComboBox()
             for label, data in choices:
@@ -201,15 +271,23 @@ class ProfileEditor(QWidget):
             control = self.number_table(path, [value], vector=True)
         elif isinstance(value, list) and value and all(isinstance(row, list) and len(row) == len(value[0]) and all(type(v) in (int, float) for v in row) for row in value):
             control = self.number_table(path, value, vector=False)
+        elif (self.document.get('mode') == 'literature' and isinstance(value, list) and value
+              and all(isinstance(item, str) for item in value)):
+            control = self.text_table(path, value)
         elif isinstance(value, (dict, list)):
-            # shortcut: irregular composite arrays remain read-only until a dedicated structural editor is needed.
-            control = QLabel(json.dumps(value, ensure_ascii=False))
+            text = ('No entries. Use Advanced structure to add entries.'
+                    if self.document.get('mode') == 'literature' and value == []
+                    else json.dumps(value, ensure_ascii=False))
+            control = QLabel(text)
             control.setWordWrap(True)
         else:
             control = QLineEdit(str(value) if value is not None else 'null')
             if path == ('noise', 'readout', 'model'):
                 control.setReadOnly(True)
                 control.setToolTip('Use Add / replace option or Advanced structure to change the model and its required parameters together.')
+            elif self.document.get('mode') == 'literature' and key == 'kind':
+                control.setReadOnly(True)
+                control.setToolTip('Use Advanced structure to change the kind and its required fields together.')
             elif key in ('mode', 'schema_version') or value is None:
                 control.setReadOnly(True)
                 control.setToolTip('Choose a different New Profile template or import a profile to change its structure.')
@@ -234,6 +312,18 @@ class ProfileEditor(QWidget):
                       for i in range(table.rowCount())]
             return values[0] if vector and values else values
         self.readers[path] = read
+        table.cellChanged.connect(lambda *_: self.changed.emit())
+        return table
+
+    def text_table(self, path, values):
+        table = QTableWidget(len(values), 1)
+        table.setHorizontalHeaderLabels(['State label' if path[-1] == 'state_labels' else 'Value'])
+        table.setMinimumHeight(100)
+        table.setMaximumHeight(200)
+        table.horizontalHeader().setStretchLastSection(True)
+        for index, value in enumerate(values):
+            table.setItem(index, 0, QTableWidgetItem(value))
+        self.readers[path] = lambda: [table.item(i, 0).text() for i in range(table.rowCount())]
         table.cellChanged.connect(lambda *_: self.changed.emit())
         return table
 

@@ -6,7 +6,9 @@ The first reference is [Shi, Jiao and Zhao (2021)](../examples/literature002/REA
 
 ## Profile declaration
 
-Import [the Shi profile](../examples/literature002/shi2021.json) in the desktop GUI or choose the Literature template. `Run Spectrum` computes the declared analyses. To edit composite analyses and jumps in the GUI, use Advanced structure. `Run Diagnostics` inspects the declarations without executing the scans.
+Import [the Shi profile](../examples/literature002/shi2021.json) in the desktop GUI or choose the Literature template. `Run Spectrum` computes the declared analyses, and `Run Diagnostics` inspects the declarations without executing the scans. The form edits existing labels, jumps, analyses, source metadata and schema-3 graph drives, rates, angles and quadrature values. Units appear beside the fields. Use Advanced structure to add or remove composite entries. The core parser validates the complete declaration before execution.
+
+Use reference and benchmark JSON files with the comparison command after a run. Only the run profile can start a calculation.
 
 The command-line workflow from the repository root uses the existing profile entry point and a fresh output directory.
 
