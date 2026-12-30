@@ -3,10 +3,10 @@
 import argparse
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from ..exceptions import PhysicsConfigurationError
 from ..simulation.literature_comparison import compare_reference_data
-from ..simulation.run_receipt import write_json
 
 
 def main(argv=None):
@@ -18,16 +18,24 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.output is not None:
         inputs = {path.resolve() for path in (args.reference, args.benchmark) if path is not None}
-        # write_json also writes a sibling temporary file before replacing the output.
-        for path in (args.output, args.output.with_suffix('.tmp')):
-            if path.resolve().is_relative_to(args.run_directory.resolve()) or path.resolve() in inputs:
-                parser.error('Write the comparison report outside the completed run and input files.')
+        output = args.output.resolve()
+        if output.is_relative_to(args.run_directory.resolve()) or output in inputs:
+            parser.error('Write the comparison report outside the completed run and input files.')
     try:
         result = compare_reference_data(args.run_directory, args.reference, benchmark_path=args.benchmark)
     except (OSError, ValueError, PhysicsConfigurationError) as exc:
         parser.error(str(exc))
     if args.output is not None:
-        write_json(args.output, result)
+        temporary = NamedTemporaryFile(mode='w', encoding='utf-8', dir=args.output.parent,
+                                       suffix='.tmp', delete=False)
+        temporary_path = Path(temporary.name)
+        try:
+            with temporary:
+                json.dump(result, temporary, ensure_ascii=False, allow_nan=False, indent=2)
+                temporary.write('\n')
+            temporary_path.replace(args.output)
+        finally:
+            temporary_path.unlink(missing_ok=True)
     print(json.dumps(result, indent=2, allow_nan=False))
     return 0 if result['comparison']['passes'] else 1
 
