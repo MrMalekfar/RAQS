@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "id": "jing2020",
+  "revision": "1",
+  "kind": "theoretical_equation_benchmark",
+  "profile": "jing2020_resonant_lo.json",
+  "profile_sha256": "66006816ee2cc7c50d8c7ad4babc63bfef4274613d60ebb2fe6365f10a852030",
+  "reference_data": "reference.json",
+  "reference_sha256": "c8de4b41c586ace72969208cbd04a71043ee1ce4b268b95b4bf6ebb3289fe4cb",
+  "benchmark_policy": "benchmark.json",
+  "benchmark_policy_sha256": "9e8f75bccaff5cdb2fd55318304beaa5470e6d4947bc8e356eea0be1dfc95a30",
+  "source": {
+    "authors": [
+      "Mingyong Jing",
+      "Ying Hu",
+      "Jie Ma",
+      "Hao Zhang",
+      "Linjie Zhang",
+      "Liantuan Xiao",
+      "Suotang Jia"
+    ],
+    "title": "Atomic superheterodyne receiver based on microwave-dressed Rydberg spectroscopy",
+    "journal": "Nature Physics",
+    "version": "16, 911-915 (2020)",
+    "doi": "10.1038/s41567-020-0918-5",
+    "url": "https://laserspec.sxu.edu.cn/docs/2020-09/6f9a83e33f82405caa24290a90e1a35f.pdf",
+    "retrieved": "2026-12-30",
+    "locations": [
+      "Jing et al., Nature Physics 16, 911-915 (2020), Fig. 1a.",
+      "Methods, PDF page 6, Theory, Eqs. (3)-(5) and the definitions below Eq. (5).",
+      "Methods, PDF page 6, Cs state assignments, decay rate and optical Rabi frequencies."
+    ],
+    "source_access_note": "Online full text inspected. Equation values are generated independently. No publisher PDF or measured data are redistributed."
+  },
+  "reported_inputs": {
+    "omega_p_over_2pi_mhz": 5.7,
+    "omega_c_over_2pi_mhz": 0.97,
+    "gamma2_over_2pi_mhz": 5.2,
+    "reported_plus_minus_mhz": {
+      "omega_p_over_2pi": 0.6,
+      "omega_c_over_2pi": 0.12
+    }
+  },
+  "analytical_limit": {
+    "gamma3_per_us": 0,
+    "gamma4_per_us": 0,
+    "signal_rad_per_us": 0,
+    "resonant": true
+  },
+  "benchmark_choices": {
+    "lo_over_Gamma": [
+      0.05,
+      0.1,
+      0.2,
+      0.3,
+      0.4,
+      0.5,
+      0.5773502691896258,
+      0.65,
+      0.75,
+      1.0,
+      1.25,
+      1.5,
+      2.0,
+      3.0,
+      4.0,
+      6.0,
+      8.0,
+      10.0
+    ],
+    "Gamma_rad_per_us": 30.528301462383798,
+    "asymptote_us_per_rad": 0.00899375900975718,
+    "analysis": "resonant_lo",
+    "observable": "absorption_per_rabi",
+    "axis_units": "rad/us",
+    "value_units": "us/rad",
+    "reference_formula": "A(x) = gamma2/(gamma2^2 + 2 Omega_p^2) * x^2/(1 + x^2), x = Omega_L/Gamma",
+    "acceptance": "Every absolute residual <= 1e-12 us/rad. No interpolation or fitted scale. Require the existing stationary certification."
+  },
+  "simulation_baseline": "d463ff238c8da1ec6acba891f36006b2546b5467",
+  "experimental_data_used": false,
+  "experimental_reproduction": false
+}

@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "source": {
+    "kind": "theory",
+    "title": "Atomic superheterodyne receiver based on microwave-dressed Rydberg spectroscopy",
+    "location": "DOI 10.1038/s41567-020-0918-5, Methods, PDF page 6, Eqs. (3)-(5)",
+    "method": "Evaluate Eq. (5) relative to its high-drive limit and multiply by gamma2/(gamma2^2 + 2 Omega_p^2). The reference uses only reported central inputs and the declared LO ratios.",
+    "limitations": "On resonance, no signal, zero upper decay and zero velocity. No optical propagation, RF calibration, modulation or experimental validation."
+  },
+  "analysis": "resonant_lo",
+  "observable": "absorption_per_rabi",
+  "value_units": "us/rad",
+  "axis": {
+    "name": "rf_rabi",
+    "units": "rad/us",
+    "values": [
+      1.52641507311919,
+      3.05283014623838,
+      6.10566029247676,
+      9.15849043871514,
+      12.21132058495352,
+      15.264150731191899,
+      17.625523067209333,
+      19.843395950549468,
+      22.89622609678785,
+      30.528301462383798,
+      38.160376827979746,
+      45.7924521935757,
+      61.056602924767596,
+      91.5849043871514,
+      122.11320584953519,
+      183.1698087743028,
+      244.22641169907038,
+      305.28301462383797
+    ]
+  },
+  "normalization": {
+    "kind": "probe_rabi"
+  },
+  "values": [
+    2.2428326707623895e-05,
+    8.904711890848694e-05,
+    0.0003459138080675839,
+    0.000742603954934079,
+    0.0012405184841044387,
+    0.001798751801951436,
+    0.0022484397524392954,
+    0.002671257069681834,
+    0.003237753243512585,
+    0.00449687950487859,
+    0.0054839993961934026,
+    0.00622644854521651,
+    0.007195007207805744,
+    0.008094383108781463,
+    0.008464714362124405,
+    0.008750684441925905,
+    0.008855393486530146,
+    0.008904711890848693
+  ],
+  "uncertainty": {
+    "kind": "none",
+    "basis": "Analytic equation at fixed nominal parameters. This is a deterministic implementation comparison."
+  }
+}

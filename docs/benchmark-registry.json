@@ -80,6 +80,54 @@
       "reference_method": "Manual visual extraction and comparison to the declared graph model; raw measurements unavailable.",
       "acceptance": "Numerical convergence and exploratory residual comparison; no source statistical acceptance criterion or experimental validation.",
       "verification": ["tests/test_graph_literature.py", "examples/literature003/evidence_review.md", "examples/literature003/su2025_fig2_comparison.md"]
+    },
+    {
+      "id": "jing2020",
+      "status": "theoretical_equation_benchmark",
+      "source_doi": "10.1038/s41567-020-0918-5",
+      "comparison": {
+        "source_kind": "theory",
+        "method": "compare_reference_data",
+        "profile": "examples/literature004/jing2020_resonant_lo.json",
+        "analysis": "resonant_lo",
+        "alignment": "exact",
+        "axis_units": "rad/us",
+        "axes": [
+          "rf_rabi"
+        ],
+        "observables": {
+          "absorption_per_rabi": {
+            "units": "us/rad",
+            "normalization": {
+              "kind": "probe_rabi"
+            }
+          }
+        },
+        "uncertainty": "Analytic equation at fixed nominal parameters."
+      },
+      "source_manifest": "examples/literature004/manifest.json",
+      "source_manifest_sha256": "fc28978d60aa462b5be2407a3e5c01db519892272eecfb5eb4dabda0d62772c7",
+      "profiles": [
+        {
+          "path": "examples/literature004/jing2020_resonant_lo.json",
+          "sha256": "66006816ee2cc7c50d8c7ad4babc63bfef4274613d60ebb2fe6365f10a852030"
+        }
+      ],
+      "reference_data": {
+        "path": "examples/literature004/reference.json",
+        "sha256": "c8de4b41c586ace72969208cbd04a71043ee1ce4b268b95b4bf6ebb3289fe4cb"
+      },
+      "benchmark_policy": {
+        "path": "examples/literature004/benchmark.json",
+        "sha256": "9e8f75bccaff5cdb2fd55318304beaa5470e6d4947bc8e356eea0be1dfc95a30"
+      },
+      "observable_units": "Absorption per probe Rabi us/rad; RF Rabi rad/us.",
+      "reference_method": "Independent evaluation of Jing et al. Methods Eqs. (3)-(5) in the cold resonant LO-only limit at finite probe.",
+      "acceptance": "18 positive RF Rabi points, exact alignment, absolute tolerance 1e-12 us/rad and relative tolerance zero; theoretical equation benchmark only.",
+      "verification": [
+        "tests/test_jing2020_benchmark.py",
+        "examples/literature004/evidence_review.md"
+      ]
     }
   ]
 }

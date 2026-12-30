@@ -75,6 +75,7 @@ In paired directories, the prescribed and experimental-mode profiles hold the sa
 | Holloway 2014, 10.4 GHz case | [literature001/holloway2014_104ghz.json](literature001/holloway2014_104ghz.json) | Third declared operating point. |
 | PSN 2026 π-channel proxy | [literature001/psn2026_pi_channel_proxy.json](literature001/psn2026_pi_channel_proxy.json) | Explicit channel proxy for a literature-style case, not a complete reproduction. See `literature001/manifest.json`. |
 | Shi 2021 theory benchmark | [literature002/shi2021.json](literature002/shi2021.json) | Four-state analytic spectrum and pole comparison; see [literature002/README.md](literature002/README.md). |
+| Jing 2020 resonant LO theory benchmark | [literature004/jing2020_resonant_lo.json](literature004/jing2020_resonant_lo.json) | Cold finite-probe resonant LO-only response; see [literature004/README.md](literature004/README.md). |
 | Su 2025 main branch | [literature003/su2025_main_peak.json](literature003/su2025_main_peak.json) | Effective three-state main 45D5/2 branch. |
 | Su 2025 two-branch candidate | [literature003/su2025_branched_candidate.json](literature003/su2025_branched_candidate.json) | Four-state branch candidate with an explicitly illustrative secondary Rabi value. |
 | Su 2025 two-angle solver control | [literature003/su2025_branched_control.json](literature003/su2025_branched_control.json) | Same branched candidate restricted to 5° and 175° to exercise the solver at non-collinear angles. |
