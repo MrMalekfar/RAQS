@@ -35,15 +35,19 @@ def check_install():
     for name in ("manifest.json", "run_report.json", "simulation_arrays.npz"):
         assert (window.result_directory / name).is_file(), name
     # Exercise both Literature schemas through the installed frontend and worker.
-    for template, mode in (("literature002/shi2021.json", "spectrum"),
-                           ("literature003/su2025_main_peak.json", "diagnostics")):
+    # Previous releases run only their original compatibility cases.
+    cases = [("literature002/shi2021.json", "spectrum"),
+             ("literature003/su2025_main_peak.json", "diagnostics")]
+    if "--candidate" in sys.argv[3:]:
+        cases.append(("literature004/jing2020_resonant_lo.json", "jing"))
+    for template, mode in cases:
         index = window.template_choice.findData(template)
         assert index >= 0, template
         window.template_choice.setCurrentIndex(index)
         window.new_profile()
         assert window.profile.mode == "literature", window.notice.text()
         window.output.setText(str(Path(sys.argv[1]) / mode))
-        button = window.sensing_button if mode == "spectrum" else window.diagnostic_button
+        button = window.diagnostic_button if mode == "diagnostics" else window.sensing_button
         assert button.isEnabled(), window.notice.text()
         previous = window.result_directory
         button.click()
@@ -56,6 +60,16 @@ def check_install():
         assert not window.active and not window.reading, "Literature worker exceeded the test deadline"
         assert window.result_directory is not None and window.result_directory != previous, window.notice.text()
         assert (window.result_directory / "manifest.json").is_file()
+        if mode == "jing":
+            from rydberg_aoa.simulation.literature_comparison import compare_reference_data
+
+            profile = ROOT / "examples" / template
+            assert (window.result_directory / "profile.json").read_bytes() == profile.read_bytes()
+            comparison = compare_reference_data(window.result_directory, profile.parent / "reference.json",
+                                                benchmark_path=profile.parent / "benchmark.json")
+            assert comparison["comparison_kind"] == "theoretical_reference"
+            assert comparison["numerical_evidence"]["stationary_states_certified"] == 18
+            assert comparison["comparison"]["passes"] and comparison["comparison"]["accepted"] == [True] * 18
     window.close()
 
 
@@ -66,4 +80,7 @@ if __name__ == "__main__":
     except Exception:
         log.write_text(traceback.format_exc(), encoding="utf-8")
         raise
-    log.write_text("Installed RAQS GUI, sensing worker and Literature schemas passed.\n", encoding="utf-8")
+    message = "Installed RAQS GUI, sensing worker and Literature schemas passed.\n"
+    if "--candidate" in sys.argv[3:]:
+        message += "Installed Jing pinned theoretical benchmark passed all 18 points.\n"
+    log.write_text(message, encoding="utf-8")
