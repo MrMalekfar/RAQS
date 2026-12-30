@@ -23,6 +23,18 @@
       "id": "shi2021",
       "status": "theoretical_equation_benchmark",
       "source_doi": "10.1364/OE.440103",
+      "comparison": {
+        "source_kind": "theory",
+        "method": "compare_shi2021",
+        "alignment": "exact",
+        "axis_units": "rad/us",
+        "axes": ["probe_detuning", "coupling_detuning", "rf_rabi"],
+        "observables": {
+          "normalized_coherence_rho12": {"units": "us/rad", "normalization": {"kind": "probe_rabi"}},
+          "poles_rad_per_us": {"units": "rad/us", "normalization": {"kind": "none"}}
+        },
+        "uncertainty": "Analytic equations. Finite-probe error and root conditioning are handled by the equation adapter."
+      },
       "source_manifest": "examples/literature002/manifest.json",
       "source_manifest_sha256": "1d26412bd47ebde696cddaec79a37a95780865a50aa6547ca97d096cb6aeb1eb",
       "profiles": [{"path": "examples/literature002/shi2021.json", "sha256": "a858b8a3bb7dbc5926d23a17ca0abd594504f6e36a1fa93658e5254220d4d038"}],
@@ -35,6 +47,27 @@
       "id": "su2025",
       "status": "exploratory_experimental_comparison",
       "source_doi": "10.1364/JOSAB.550937",
+      "comparison": {
+        "source_kind": "digitized",
+        "method": "shared_angles",
+        "profile": "examples/literature003/su2025_main_peak.json",
+        "analysis": "main_peak_angle_scan",
+        "alignment": "exact",
+        "axis_units": "deg",
+        "axes": ["crossing_angle"],
+        "axis_column": "phi_deg",
+        "observables": {
+          "relative_peak_height": {
+            "units": "dimensionless", "normalization": {"kind": "first_peak", "angle_deg": 0},
+            "column": "relative_amplitude_pct", "bound_column": "amplitude_reading_bound_pp", "scale": 0.01
+          },
+          "fwhm_mhz": {
+            "units": "MHz", "normalization": {"kind": "none"},
+            "column": "fwhm_mhz", "bound_column": "fwhm_reading_bound_mhz", "scale": 1
+          }
+        },
+        "uncertainty": "Visual reading bounds only. Use the nominal angles. No experimental error bars supplied."
+      },
       "source_manifest": "examples/literature003/manifest.json",
       "source_manifest_sha256": "d64f1564ec777cd9e73bfb08e28d74bd82dc5f82a58226b061f9d5b67f2ce893",
       "profiles": [

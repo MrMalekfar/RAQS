@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -22,6 +23,29 @@ def test_registry_public_assets_and_hashes():
         for source in benchmark["verification"]:
             assert (ROOT / source).is_file()
         assert benchmark["observable_units"] and benchmark["reference_method"] and benchmark["acceptance"]
+
+
+def test_benchmark_comparison_metadata():
+    registry = json.loads((ROOT / "docs/benchmark-registry.json").read_text(encoding="utf-8"))
+    by_id = {entry["id"]: entry for entry in registry["benchmarks"]}
+    shi = by_id["shi2021"]["comparison"]
+    assert shi["source_kind"] == "theory" and shi["method"] == "compare_shi2021"
+    assert shi["observables"]["poles_rad_per_us"]["units"] == "rad/us"
+    su = by_id["su2025"]
+    meta = su["comparison"]
+    assert meta["source_kind"] == "digitized" and meta["alignment"] == "exact"
+    assert meta["profile"] in {p["path"] for p in su["profiles"]}
+    doc = json.loads((ROOT / meta["profile"]).read_text(encoding="utf-8"))
+    scan = next(a for a in doc["analyses"] if a["name"] == meta["analysis"])
+    with (ROOT / su["reference_data"]["path"]).open(encoding="utf-8", newline="") as stream:
+        rows = {float(r[meta["axis_column"]]): r for r in csv.DictReader(stream)}
+    amp = meta["observables"]["relative_peak_height"]
+    assert amp["normalization"]["angle_deg"] == scan["angles_deg"][0]
+    assert float(rows[scan["angles_deg"][0]][amp["column"]]) * amp["scale"] == 1.
+    for field in meta["observables"].values():
+        for angle in scan["angles_deg"]:
+            assert float(rows[angle][field["bound_column"]]) * field["scale"] > 0.
+            assert float(rows[angle][field["column"]]) * field["scale"] > 0.
 
 
 def test_su_original_line_endings_preserve_provenance():
