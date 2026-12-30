@@ -83,3 +83,157 @@ The EIT contrast is transmission minus reference transmission at the same angle 
 The existing `compare_literature` CLI also accepts reference schema 2 for a completed schema-3 run. Declare `source` (`title`, `location`, `method`), `analysis`, `observable`, `value_units`, `axis_deg`, `values`, `value_uncertainty`, `angle_uncertainty_deg`, `normalization_angle_deg`, `max_interpolation_gap_deg`, `uncertainty_multiplier`, `atol` and `rtol`. The supported observables and units are peak/relative peak height or overlap fraction (dimensionless), FWHM and peak center (MHz), and spectral merit (1/MHz). Units and normalization angle must match. The comparison linearly interpolates the saved angle curve and rejects extrapolation, including the full angle uncertainty interval. The declared maximum interpolation gap prevents comparisons across widely separated angle groups. It reports nominal residuals and the distance from the reference value to the range of the interpolated curve within `uncertainty_multiplier * angle_uncertainty_deg`. The declared value budget is `atol + rtol*abs(reference) + uncertainty_multiplier*value_uncertainty`. Passing this criterion establishes agreement only with the supplied reference and its declared uncertainty convention.
 
 The [versioned scientific model interface](model-contract.md) records the relationship between Literature and ordinary RAQS routes and the proposed shared semantics for subsequent development.
+
+## Pinned benchmarks with reference schema 3
+
+Use this format for new comparisons against theory, measurements or digitized
+figures. The reference schema is independent of the **profile** schema. It
+works with completed Literature profiles 2 and 3. Reference schemas 1 and 2
+and the Shi equation adapter keep their original commands and decisions.
+
+```powershell
+python -m rydberg_aoa.scripts.compare_literature RUN_DIRECTORY REFERENCE_JSON --benchmark BENCHMARK_JSON --output REPORT_JSON
+```
+
+The Python entry point is
+`compare_reference_data(run_directory, reference_path, benchmark_path=...)`
+in [literature_comparison.py](../rydberg_aoa/simulation/literature_comparison.py).
+It verifies the completed receipt and artifacts before reading the saved curve.
+The [benchmark comparator](../rydberg_aoa/simulation/reference_benchmark.py)
+does no model fitting, solving or unit conversion. The CLI returns 0 for
+agreement at every point, 1 for a completed comparison with a mismatch,
+and 2 for invalid declarations. Keep the report outside the inputs and run.
+
+### Prepare two JSON files
+
+1. **Reference data.** Supply exactly `schema_version` (3), `source`, `analysis`,
+   `observable`, `value_units`, `axis`, `normalization`, `values` and `uncertainty`.
+   Give the source a `kind` of `theory`, `measured` or `digitized` and nonempty
+   `title`, `location` (citation and figure or equation), `method` and
+   `limitations`. Record extraction, conversions and any calibration in the
+   method. Identify the saved analysis by name.
+2. **Benchmark policy.** Pin the exact bytes of the profile and reference
+   with lowercase SHA-256 digests. Supply exactly `schema_version` (1),
+   nonempty string `id` and `revision`, `profile_sha256`, `reference_sha256`,
+   `alignment`, `atol` (observable units) and `rtol` (dimensionless).
+   Review and version the policy separately. Regenerating pins from an
+   unreviewed input defeats the integrity check. Neither file supplies
+   simulation settings or solver tolerances. The policy controls only
+   comparison against the saved result.
+
+The axis object contains `name`, `units` and unique, finite `values`. Additional
+identifiers in the table are required where shown. Each real observation
+occupies one entry of `values`. For complex data use an object containing
+equal-shaped `real` and `imag` arrays. Normalization is an object containing
+`kind` and, for `first_peak`, the first declared `angle_deg`. It identifies
+the quantity already stored. Apply the same convention to reference values
+and their bounds before comparison.
+
+| Saved observable | Axis and identifiers | Value units | Normalization kind |
+| --- | --- | --- | --- |
+| `coherence_rho12` (complex) | Profile sweep name, rad/us | dimensionless | none |
+| `normalized_coherence_rho12` (complex), `absorption_per_rabi` | Profile sweep name, rad/us | us/rad | probe_rabi |
+| `poles_rad_per_us` (complex) | rf_rabi, rad/us, plus `pole_axis` matching the profile | rad/us | none |
+| `peak_height`, `overlap_fraction` | crossing_angle, deg | dimensionless | none |
+| `relative_peak_height`, `spectral_merit_per_mhz` | crossing_angle, deg | dimensionless, 1/MHz respectively | first_peak |
+| `fwhm_mhz`, `peak_center_mhz` | crossing_angle, deg | MHz | none |
+| `normalized_coherence`, `background_normalized_coherence` (complex) | field_detuning, rad/us, plus `scan_field` and exact `angle_deg` | us/rad | probe_rabi |
+| `susceptibility` (complex), `transmission`, `reference_transmission`, `contrast` | field_detuning, rad/us, plus `scan_field` and exact `angle_deg` | dimensionless | none |
+
+Graph spectra use the common saved detuning grid at the selected angle.
+Angular metrics use the refined spectra. Pole rows contain two coupling
+or three probe roots. Each predicted row is permuted to minimize the
+largest complex distance to the reference row. This does not track branches.
+
+### Alignment, uncertainty and decision
+
+- `{"method":"exact"}` requires the entire ordered grid and zero axis bounds.
+  Poles require this method and theoretical data with no uncertainty.
+- `{"method":"linear","max_gap":2}` samples the simulation at the reference
+  coordinates, interpolating real and imaginary parts separately. Choose a
+  positive maximum gap in axis units. The full horizontal uncertainty interval
+  must stay in the simulated domain and avoid gaps larger than this limit.
+  An exact knot alone uses no gap. Reference order is preserved.
+- For an analytic identity use `{"kind":"none","basis":"Exact equation"}`.
+  Otherwise use `{"kind":"bounds","basis":"Reading limits","axis":[...],"value":[...]}`
+  with one absolute nonnegative half-width per coordinate and value, in
+  their respective units. State the origin of the bounds. For complex
+  values use a magnitude radius and zero axis uncertainty. Measured and
+  digitized data require explicit bounds. No probability distribution,
+  correlations, confidence level or interpolation accuracy are inferred.
+
+The report gives signed or complex `residual = predicted - reference`,
+absolute errors, maximum and RMSE at nominal coordinates. For real data
+with horizontal uncertainty, `predicted_min` and `predicted_max` include both
+endpoints and every interior knot. `distance_to_band` is the distance from
+the observation to this interval, or the absolute error for a point.
+An entry passes when this distance is at most
+`atol + rtol * abs(reference) + value_bound`. Inspect `accepted` alongside
+the nominal residual. A small distance can coexist with a large nominal error.
+
+The report preserves the policy, hashes, source, assumptions and run evidence.
+Use `numerical_evidence` to check the original backend diagnostics or final
+quadrature refinements. These are separate from the comparison budget.
+A mismatch alone cannot distinguish interpolation, extraction, calibration
+and model errors. Agreement with a digitized curve remains exploratory.
+
+### Reproduce the Su shared-angle comparison
+
+Run the following Python from the repository root to prepare both pairs of
+files from the [registry](benchmark-registry.json) and verified source CSV.
+The six profile angles are compared directly. Percentage points are converted
+to fractions. Zero extra tolerance tests only the visual reading bounds.
+
+```python
+import csv
+import json
+from pathlib import Path
+from rydberg_aoa.simulation.run_receipt import digest, write_json
+
+out = Path("outputs")
+out.mkdir(exist_ok=True)
+registry = json.loads(Path("docs/benchmark-registry.json").read_text(encoding="utf-8"))
+su = next(b for b in registry["benchmarks"] if b["id"] == "su2025")
+meta = su["comparison"]
+profile = next(p for p in su["profiles"] if p["path"] == meta["profile"])
+for asset in (profile, su["reference_data"]):
+    if digest(asset["path"]) != asset["sha256"]:
+        raise ValueError("Unexpected benchmark input")
+doc = json.loads(Path(profile["path"]).read_text(encoding="utf-8"))
+angles = next(a["angles_deg"] for a in doc["analyses"] if a["name"] == meta["analysis"])
+with open(su["reference_data"]["path"], encoding="utf-8", newline="") as stream:
+    rows = {float(r[meta["axis_column"]]): r for r in csv.DictReader(stream)}
+
+for name, field in meta["observables"].items():
+    data = out / f"{name}.json"
+    write_json(data, {
+        "schema_version": 3, "analysis": meta["analysis"], "observable": name,
+        "source": {"kind": meta["source_kind"], "title": "Su et al. (2025)",
+                   "location": su["source_doi"] + " Fig. 2", "method": su["reference_method"],
+                   "limitations": meta["uncertainty"]},
+        "axis": {"name": "crossing_angle", "units": "deg", "values": angles},
+        "value_units": field["units"], "normalization": field["normalization"],
+        "values": [float(rows[a][field["column"]]) * field["scale"] for a in angles],
+        "uncertainty": {"kind": "bounds", "basis": meta["uncertainty"], "axis": [0] * len(angles),
+                        "value": [float(rows[a][field["bound_column"]]) * field["scale"] for a in angles]}
+    })
+    write_json(out / f"{name}-benchmark.json", {
+        "schema_version": 1, "id": "su2025-" + name, "revision": "1",
+        "profile_sha256": profile["sha256"], "reference_sha256": digest(data),
+        "alignment": {"method": meta["alignment"]}, "atol": 0, "rtol": 0
+    })
+```
+
+Run the profile once in a fresh directory, then run each comparison separately.
+
+```powershell
+python main.py --profile examples/literature003/su2025_main_peak.json --output-dir outputs/m03-su --no-plots
+python -m rydberg_aoa.scripts.compare_literature outputs/m03-su outputs/fwhm_mhz.json --benchmark outputs/fwhm_mhz-benchmark.json --output outputs/fwhm_mhz-report.json
+python -m rydberg_aoa.scripts.compare_literature outputs/m03-su outputs/relative_peak_height.json --benchmark outputs/relative_peak_height-benchmark.json --output outputs/relative_peak_height-report.json
+```
+
+Expect exit 1 for both comparisons with the published main-peak profile.
+In particular, the width near 175° exceeds the reading bound.
+See the [shared-angle evidence](../examples/literature003/su2025_fig2_comparison.md)
+for the source limitations. The [Shi equation comparison](../examples/literature002/README.md)
+retains its own finite-probe and pole criteria.

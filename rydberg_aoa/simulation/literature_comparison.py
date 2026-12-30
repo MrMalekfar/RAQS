@@ -1,6 +1,5 @@
 """Receipt verification and aligned reference-data comparison for literature runs."""
 
-from itertools import permutations
 import json
 from pathlib import Path
 
@@ -11,14 +10,9 @@ from ..config.literature_profile import LiteratureProfile, literature_profile_do
 from ..config.graph_literature import GraphLiteratureProfile
 from .literature_execution import compare_aligned_values
 from .run_receipt import digest
-
-
-_OBSERVABLES = {
-    'coherence_rho12': ('spectrum', 'dimensionless', True),
-    'normalized_coherence_rho12': ('spectrum', 'us/rad', True),
-    'absorption_per_rabi': ('spectrum', 'us/rad', False),
-    'poles_rad_per_us': ('poles', 'rad/us', True),
-}
+from .reference_benchmark import (
+    ANGLE_UNITS, LADDER_OBSERVABLES as _OBSERVABLES, compare_benchmark, match_unordered_roots,
+)
 
 
 def load_completed_literature_run(directory):
@@ -54,20 +48,6 @@ def load_completed_literature_run(directory):
     return profile, report, receipt
 
 
-def match_unordered_roots(observed, reference):
-    """Align unordered roots by minimum maximum matching distance per grid point."""
-    observed, reference = np.asarray(observed), np.asarray(reference)
-    if (observed.shape != reference.shape or observed.ndim != 2 or
-            observed.shape[1] not in (2, 3) or not np.isfinite(observed).all() or not np.isfinite(reference).all()):
-        raise ValueError('Pole comparison requires aligned finite arrays with two or three roots per point.')
-    candidates = tuple(permutations(range(observed.shape[1])))
-    matched = []
-    for values, roots in zip(observed, reference):
-        order = min(candidates, key=lambda permutation: np.max(np.abs(values - roots[list(permutation)])))
-        matched.append(roots[list(order)])
-    return np.asarray(matched)
-
-
 def _read_numeric_array(values):
     array = np.asarray(values)
     if array.dtype.kind not in ('i', 'u', 'f') or not array.size or not np.isfinite(array).all():
@@ -75,8 +55,8 @@ def _read_numeric_array(values):
     return array
 
 
-def compare_reference_data(run_directory, reference_path):
-    """Compare a declared reference JSON to an exactly aligned saved analysis.
+def compare_reference_data(run_directory, reference_path, *, benchmark_path=None):
+    """Compare a reference with a completed run. Schema 3 requires a separate benchmark.
 
     The reference file retains its own source, extraction information and units.
     Complex values use separate real and imaginary arrays. There is no implicit
@@ -86,7 +66,19 @@ def compare_reference_data(run_directory, reference_path):
     raw = reference_path.read_bytes()
     reference = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=_unique_object,
                            parse_constant=_reject_constant)
-    if isinstance(reference, dict) and type(reference.get('schema_version')) is int and reference['schema_version'] == 2:
+    version = reference.get('schema_version') if isinstance(reference, dict) else None
+    if type(version) is int and version == 3:
+        if benchmark_path is None:
+            raise ValueError('Reference schema 3 requires a separate benchmark file.')
+        profile, report, receipt = load_completed_literature_run(run_directory)
+        try:
+            return compare_benchmark(run_directory, reference, raw, benchmark_path,
+                                     literature_profile_document(profile), report, receipt)
+        except (OverflowError, FloatingPointError) as exc:
+            raise ValueError('Nonfinite reference data or comparison arithmetic.') from exc
+    if benchmark_path is not None:
+        raise ValueError('A separate benchmark requires reference schema 3.')
+    if type(version) is int and version == 2:
         return compare_angle_reference(run_directory, reference, raw)
     keys = {'schema_version', 'source', 'analysis', 'observable', 'axis_rad_per_us',
             'value_units', 'values', 'atol', 'rtol'}
@@ -156,8 +148,7 @@ def compare_angle_reference(run_directory, reference, raw):
     analysis = next((a for a in profile.document()['analyses'] if a['name'] == reference['analysis']), None)
     if analysis is None:
         raise ValueError('Unknown angle analysis.')
-    units = {'peak_height': 'dimensionless', 'relative_peak_height': 'dimensionless', 'fwhm_mhz': 'MHz',
-             'peak_center_mhz': 'MHz', 'overlap_fraction': 'dimensionless', 'spectral_merit_per_mhz': '1/MHz'}
+    units = ANGLE_UNITS
     observable = reference['observable']
     if not isinstance(observable, str) or observable not in units or units[observable] != reference['value_units']:
         raise ValueError('Unsupported observable or units.')
