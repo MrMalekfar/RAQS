@@ -25,7 +25,7 @@ jobs:
 
   build:
     needs: verify-release
-    if: always() && (needs.verify-release.result == 'success' || needs.verify-release.result == 'skipped')
+    if: always() && ((github.ref_type == 'tag' && needs.verify-release.result == 'success') || (github.ref_type != 'tag' && needs.verify-release.result == 'skipped'))
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -78,7 +78,7 @@ jobs:
           if ($shortcut.TargetPath -ne $pythonw -or $shortcut.Arguments -ne '-m raqs_gui') {
             throw 'RAQS Start menu shortcut targets the wrong interpreter or module'
           }
-          $arguments = '"{0}" "{1}" "{2}"' -f $smoke, $testRoot, $env:RAQS_VERSION
+          $arguments = '"{0}" "{1}" "{2}" --candidate' -f $smoke, $testRoot, $env:RAQS_VERSION
           $result = Start-Process $pythonw -ArgumentList $arguments -WorkingDirectory $testRoot -WindowStyle Hidden -Wait -PassThru
           $smokeLog = Join-Path $testRoot 'smoke.log'
           if ($result.ExitCode -ne 0) {
@@ -97,9 +97,20 @@ jobs:
 
   upgrade:
     needs: build
+    if: always() && needs.build.result == 'success'
     runs-on: windows-2022
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - previous_version: '0.2.0'
+            previous_sha256: '9773cae83c12c431579fcb669d4e4635770f145f1ea272505bf1292016847904'
+          - previous_version: '0.3.0'
+            previous_sha256: 'b357c15eb11e840730e73d8930296086296f9290fd1579e90808265f562046ae'
     env:
+      PRIOR_VERSION: ${{ matrix.previous_version }}
+      PRIOR_SHA256: ${{ matrix.previous_sha256 }}
       OPENBLAS_NUM_THREADS: '1'
       OMP_NUM_THREADS: '1'
       MKL_NUM_THREADS: '1'
@@ -114,9 +125,25 @@ jobs:
         shell: pwsh
         run: |
           $old = Join-Path $env:RUNNER_TEMP 'RAQS-Setup.exe'
-          Invoke-WebRequest 'https://github.com/MrMalekfar/RAQS/releases/download/v0.2.0/RAQS-Setup.exe' -OutFile $old
-          if ((Get-FileHash -LiteralPath $old).Hash -ne '9773cae83c12c431579fcb669d4e4635770f145f1ea272505bf1292016847904') {
-            throw 'Prior release checksum mismatch'
+          $base = "https://github.com/MrMalekfar/RAQS/releases/download/v$env:PRIOR_VERSION"
+          Invoke-WebRequest "$base/RAQS-Setup.exe" -OutFile $old
+          $hash = (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne $env:PRIOR_SHA256) { throw 'Prior release checksum mismatch' }
+          if ($env:PRIOR_VERSION -eq '0.3.0') {
+            $checksums = Join-Path $env:RUNNER_TEMP 'prior-SHA256SUMS.txt'
+            $manifestPath = Join-Path $env:RUNNER_TEMP 'prior-update.json'
+            Invoke-WebRequest "$base/SHA256SUMS.txt" -OutFile $checksums
+            Invoke-WebRequest "$base/update.json" -OutFile $manifestPath
+            if ((Get-Content -LiteralPath $checksums -Raw).TrimEnd() -cne "$hash  RAQS-Setup.exe") {
+              throw 'Prior release checksum asset differs from the pinned installer'
+            }
+            $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+            if ($manifest.schema -ne 1 -or $manifest.repository -cne 'MrMalekfar/RAQS' -or
+                $manifest.version -cne $env:PRIOR_VERSION -or $manifest.channel -cne 'stable' -or
+                $manifest.platform -cne 'windows-x64' -or $manifest.asset -cne 'RAQS-Setup.exe' -or
+                $manifest.sha256 -cne $hash -or $manifest.size -ne (Get-Item -LiteralPath $old).Length) {
+              throw 'Prior release manifest differs from the pinned installer'
+            }
           }
       - name: Exercise upgrade, failure recovery and rollback
         shell: pwsh
@@ -161,11 +188,11 @@ jobs:
             }
           }
           if ((Install-RaqsFixture $old) -ne 0) { throw 'Previous setup failed' }
-          $oldRuntime = Join-Path $install '0.2.0\runtime\python.exe'
+          $oldRuntime = Join-Path $install "$env:PRIOR_VERSION\runtime\python.exe"
           $documents = Join-Path $testRoot 'saved research'
           New-Item -ItemType Directory -Path $documents | Out-Null
           $env:QT_QPA_PLATFORM = 'offscreen'
-          & $oldRuntime $smoke $documents '0.2.0'
+          & $oldRuntime $smoke $documents $env:PRIOR_VERSION
           if ($LASTEXITCODE -ne 0) { throw 'Previous version smoke failed' }
           Remove-Item Env:QT_QPA_PLATFORM
           $snapshot = Get-ChildItem -LiteralPath $documents -Recurse -File | Get-FileHash
@@ -178,7 +205,7 @@ jobs:
           New-Item -ItemType File -Path $blocked | Out-Null
           if ((Install-RaqsFixture $setup) -eq 0) { throw 'Blocked upgrade unexpectedly succeeded' }
           Remove-Item -LiteralPath $blocked
-          Assert-RaqsShortcut '0.2.0'
+          Assert-RaqsShortcut $env:PRIOR_VERSION
           Assert-RaqsDocuments
           if ((Install-RaqsFixture $setup) -ne 0) { throw 'Upgrade failed' }
           Assert-RaqsShortcut $env:RAQS_VERSION
@@ -190,7 +217,7 @@ jobs:
           & $runtime $reader $documents
           if ($LASTEXITCODE -ne 0) { throw 'Upgraded reader failed' }
           if ((Install-RaqsFixture $old) -ne 0) { throw 'Rollback failed' }
-          Assert-RaqsShortcut '0.2.0'
+          Assert-RaqsShortcut $env:PRIOR_VERSION
           & $oldRuntime $reader $documents
           if ($LASTEXITCODE -ne 0) { throw 'Rollback reader failed' }
           Assert-RaqsDocuments
@@ -198,7 +225,7 @@ jobs:
 
   release:
     needs: upgrade
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && github.ref_type == 'tag' && needs.upgrade.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -229,10 +256,16 @@ jobs:
           sha256sum RAQS-Setup.exe > SHA256SUMS.txt
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          notes="Download RAQS-Setup.exe for Windows x64. The runtime dependencies are included. Verify the installer using SHA256SUMS.txt. See the [versioned changelog](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)."
+          summary=$(awk -v heading="## ${GITHUB_REF_NAME#v}" '
+            /^## / { if (selected) exit; selected = ($0 == heading); next }
+            selected { print }
+          ' CHANGELOG.md)
+          if [[ -n "$summary" ]]; then notes+=$'\n\n'"$summary"; fi
           gh release create "$GITHUB_REF_NAME" RAQS-Setup.exe SHA256SUMS.txt update.json update.sigstore.json \
             --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
             --verify-tag --title "RAQS $GITHUB_REF_NAME" --generate-notes \
-            --notes 'Download RAQS-Setup.exe for Windows x64. The runtime dependencies are included. Verify the installer using SHA256SUMS.txt.'
+            --notes "$notes"
 
   documentation:
     needs: release

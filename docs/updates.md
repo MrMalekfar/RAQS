@@ -44,7 +44,8 @@ python -m sigstore verify identity --offline --bundle update.sigstore.json --cer
 ```
 
 Compare the installer size and SHA-256 with the authenticated manifest.
-The Windows installer workflow checks the v0.2.0 upgrade, rollback and
-installed runtime before signing. The Pages workflow publishes the matching
+The Windows installer workflow checks upgrades from v0.2.0 and v0.3.0,
+including failure recovery and rollback, before signing. Installed runtime
+checks include the Jing theoretical benchmark. The Pages workflow publishes the matching
 handbook only for published stable tags. Enable GitHub Actions as the Pages
 source and allow protected stable tags in the github-pages environment.

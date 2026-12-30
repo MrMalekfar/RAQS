@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.4.0
+
+- The model contract documents supported effective models and proposes a versioned interface. Shared stationary calculations preserve the existing RAQS initialization and model conventions.
+- Pinned reference data and benchmark policies support explicit alignment, units, uncertainty and comparison budgets. Reports retain numerical evidence alongside residuals.
+- The Jing 2020 resonant LO benchmark checks a finite-probe theoretical equation. The Shi benchmark also tests theoretical equations. Su comparisons remain exploratory and use digitized observations.
+- The workbench edits and validates supported Literature profiles, including branched graphs. CLI and GUI workflows retain their declared model limits. General optical pumping, arbitrary drive networks and experimental receiver validation remain outside this release.
+
+## 0.3.0
 
 - Windows x64 update discovery, signed manifests and user-confirmed installation.
 - Side-by-side upgrade and recovery checks, and versioned user documentation.
