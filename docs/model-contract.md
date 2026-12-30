@@ -247,3 +247,156 @@ and `test_lab006_run_profile.py`/`test_lab007_profile_integration.py`
 outcomes. These checks cover declared cases; additional independent parity
 and convergence evidence is required for M02, reusable reference evidence
 for M03, and a third curated benchmark for M04.
+
+## 7. Multilevel state preparation and transition selection
+
+**Proposed for [A01](https://github.com/MrMalekfar/RAQS/issues/57)** against
+[v0.4.0](https://github.com/MrMalekfar/RAQS/tree/v0.4.0) (`ba9137d`).
+See the [decision record](decision-records/0003-model-contract.md).
+This section specifies the physical meaning of a prepared channel. The
+existing profile schemas, initialization order and numerical criteria stand.
+The example below is a test fixture. It introduces no profile fields.
+
+### 7.1 Which states are prepared?
+
+Resolve the isotope, nuclear spin `I`, quantization axis and ordered roles
+`G, E, R1, R2` before constructing operators. A prescribed ladder fixes
+the levels. Experimental selection may search the declared manifold bounds
+while keeping the prepared projections and polarizations fixed. The
+[selection routine](../rydberg_aoa/level_finder/prepared_channel.py)
+retains RF-first ranking among bright candidates. An exact angular zero
+or a valid zero dipole excludes a candidate on that edge. A dark fixed
+probe or an empty bright set fails the request. A failed ARC call or
+invalid result propagates. Changing power to zero switches off a drive
+without changing its intrinsic transition strength.
+
+| Role | State identity in the magnetic core | Projection along the declared axis |
+| --- | --- | --- |
+| Ground and excited | `(n,l,j,F,mF)` with all allowed hyperfine multiplets | `M = mF` |
+| Rydberg 1 and 2 | `(n,l,j,mJ,mI)` in the electronic and nuclear product basis | `M = mJ + mI` |
+
+For one valence electron require integer `n ≥ 1`, `0 ≤ l < n` and
+`j = l ± 1/2 ≥ 1/2`. The allowed F values run from `abs(I−j)` through
+`I+j` in unit steps. A projection of angular momentum K runs from −K to
++K in unit steps. Preserve the isotope and the complete state tuple in
+state comparisons. An optical hyperfine state generally superposes several
+electronic and nuclear projections. An ordinary Rydberg declaration gives
+`mJ`. The internal radiative graph additionally needs a resolved nuclear
+projection for the selected pair. The magnetic core expands **all** nuclear
+projections of each Rydberg manifold. Its named approximation omits
+Rydberg hyperfine and Zeeman terms.
+
+In [build_magnetic_core](../rydberg_aoa/physics/magnetic_core.py) the basis
+is grouped by role, then increasing F and mF for the low levels or increasing
+mJ and mI for the Rydberg levels, with the last index varying fastest.
+Each role contributes `(2j+1)(2I+1)` states. Keep the four zero-based
+reference indices separate from the full basis. For prepared initial
+conditions use the projector onto the selected G state. A diagnostic that
+explicitly requests an LO steady state must satisfy its
+[own initialization conditions](../rydberg_aoa/config/magnetic_core.py).
+Literature labels alone cannot establish a physical preparation.
+
+### 7.2 Which transitions are driven?
+
+Use a pure spherical component `q ∈ {−1,0,+1}` along the same axis for
+each field. In the declared source-to-target order `M_target − M_source = q`.
+The experimental LO and signal address the same RF component. Keep this
+convention separate from the direction of beam propagation, the phase of
+a complex field and the sign of the transition energy.
+
+Apply the [electric dipole rules](https://physics.nist.gov/Pubs/AtSpec/node17.html)
+for the single-electron model. Require opposite parity, `abs(Δl) = 1`,
+`abs(Δj) ≤ 1` and exclude `j = 0 → 0`. These are necessary conditions.
+The angular coefficient and radial dipole must also support the transition.
+
+| Directed edge | Additional check |
+| --- | --- |
+| Probe G → E | `mF_E − mF_G = q_p`, `abs(ΔF) ≤ 1`, no `F = 0 → 0`. Even `F = 1, mF = 0 → F = 1, mF = 0` is dark for q = 0 because the Wigner 3-j symbol vanishes. |
+| Coupling E → R1 | The contributing component has `mJ_E = mJ_R1 − q_c` and `mI = mF_E − mJ_E`. Check both projection grids and the Clebsch–Gordan coefficient of that component in E. |
+| RF R1 → R2 | Require `mJ_R2 − mJ_R1 = q_rf` and conserved `mI`. A change of nuclear projection cannot compensate a forbidden electronic transition. |
+
+The [angular screen](../rydberg_aoa/arc/prepared_channel.py) and the
+[ARC mixed-basis calculation](https://arc-alkali-rydberg-calculator.readthedocs.io/en/latest/_modules/arc/alkali_atom_functions.html#AlkaliAtom.getDipoleMatrixElementHFStoFS)
+use complementary decompositions. The screen tests exact zeros. ARC supplies
+the signed dipole on the declared channel. See also
+[Steck, *Rubidium 87 D Line Data*, §3.3](https://steck.us/alkalidata/rubidium87numbers.pdf#page=9)
+for the hyperfine reduction. Never select another projection by dipole size.
+
+### 7.3 Energy, coupling signs and ordering
+
+For the internal magnetic core, the reference Rabi magnitudes are nonnegative.
+For a driven pair `i → j`, its upper matrix entry in angular units is
+`(H/ℏ)[i,j] = −Ω_ref (d_ij / d_ref) / 2`. Preserve the relative sign of
+each dipole and set the reverse entry by complex conjugation. Reject a
+zero reference dipole. Keep the separate complex RF convention in §2.
+
+Use the [signed RF frequency](../rydberg_aoa/arc/rf_orientation.py)
+`ν = (E_R2 − E_R1)/h` in Hz. Reject degeneracy. Use `abs(ν)` for the
+carrier and `Δ_rf = 2π(f_LO − abs(ν))/10⁶` in rad/µs. The difference of
+reference diagonals R2 minus R1 is `sign(ν) Δ_rf`. With positive ν,
+spontaneous RF emission goes R2 → R1. With negative ν it goes R1 → R2.
+Keep the basis and q declarations fixed in both cases. The selected
+four-state radiative graph uses fine-structure centroids. The internal core
+includes low-state hyperfine shifts in optical detunings and line energies.
+
+### 7.4 Population accounting and limits
+
+The [selected graph](../rydberg_aoa/arc/prepared_decay.py) reports only
+internal spontaneous branches at zero radiation temperature. Its outside
+rates and return model are unspecified. The magnetic core retains internal
+E1 lines, grouping degenerate magnetic amplitudes by resolved line and q.
+At zero radiation temperature only downward jumps remain. A thermal
+radiation bath can add stimulated transitions in both directions.
+Trace preservation within the retained space does not demonstrate that
+all physical branches are present.
+
+A [transit reset](../rydberg_aoa/physics/lindblad/create_transit_reset_collapse_ops.py)
+at rate Γ in µs⁻¹ acts as `Γ (Tr(ρ) |G⟩⟨G| − ρ)`, including the self-jump.
+Use the prepared G index even when it is nonzero. Pure dephasing leaves
+populations unchanged. Neither operation supplies missing branching fractions.
+
+**Requirement for A03.** For any proposed external reservoir, identify the
+retained states, loss and return channels, their rate sources, destinations
+and initial populations. For a closed extended model require
+`Tr(ρ_retained) + P_external = 1` with nonnegative populations and matched
+opposite fluxes. For irreversible loss, account for the missing trace in a
+cumulative sink. Reject silent renormalization or automatic reinjection.
+Require the zero-exchange limit to recover the declared internal dynamics.
+These are acceptance conditions for future work. A01 enables no new optical
+pumping, arbitrary initial mixtures or multilevel sensing route.
+
+### 7.5 Independent checks
+
+The [synthetic test](../tests/test_multilevel_preparation_contract.py) uses
+`I = 1/2` and `(q_p,q_c,q_rf) = (+1,+1,−1)`. Its levels illustrate
+angular algebra without assigning an isotope or measured line strength.
+
+| Role | Reference state | Number of states | Reference index |
+| --- | --- | ---: | ---: |
+| G | 5S₁/₂, F = 1, mF = −1 | 4 | 1 |
+| E | 5P₁/₂, F = 1, mF = 0 | 4 | 6 |
+| R1 | 26D₃/₂, mJ = +3/2, mI = −1/2 | 8 | 14 |
+| R2 | 27P₁/₂, mJ = +1/2, mI = −1/2 | 4 | 18 |
+
+By direct addition the four M values are −1, 0, +1 and 0. The participating
+E component has `mJ_E = +1/2`, despite `mF_E = 0`. Subtracting cumulative
+q offsets `(0,1,2,1)` yields the same charge −1 at every reference index.
+Changing only R2's nuclear projection breaks the channel. A reduced
+charge-block calculation must reject initial inter-block coherence and
+verify closure before discarding any matrix coordinates. These checks
+test ordering, angular support and population bookkeeping. Absolute dipoles
+and experimental preparation efficiency require independent physical evidence.
+
+For example, the proposed transition from index 5 to 11 has ΔM = +1.
+Its implied electronic projection in E would be −3/2, outside j = 1/2,
+so the coupling must vanish. In contrast, the synthetic signed dipole
+ratio on 6 → 13 is −1/2. With Ω_ref = 4 rad/µs the corresponding matrix
+entry is +1 rad/µs. These two examples catch different errors in the
+projection and amplitude calculations.
+
+The [live Rb-85 test](../tests/test_auto001b_live_prepared_channel.py)
+checks the prepared-channel selection separately. It reconstructs signed
+amplitudes from angular coefficients and ARC reduced electronic matrix
+elements and compares the selected candidates in order. It shares the
+radial input with ARC. Neither test calibrates the absolute radial data,
+a nonzero-temperature bath or the efficiency of a laboratory preparation.
