@@ -103,6 +103,21 @@ def test_cli_and_independent_control(tmp_path, ladder, ref):
     assert {p.name: digest(p) for p in ladder.iterdir()} == before
 
 
+def test_cli_preserves_existing_temporary_file_and_replaces_report(tmp_path, ladder, ref):
+    data, policy = inputs(tmp_path, ladder, ref)
+    output = tmp_path / 'result.json'
+    output.write_text('Previous report', encoding='utf-8')
+    temporary = output.with_suffix('.tmp')
+    temporary.write_bytes(b'Existing temporary data')
+    before = set(tmp_path.iterdir())
+
+    assert main([str(ladder), str(data), '--benchmark', str(policy), '--output', str(output)]) == 0
+
+    assert json.loads(output.read_text(encoding='utf-8'))['comparison']['passes']
+    assert temporary.read_bytes() == b'Existing temporary data'
+    assert set(tmp_path.iterdir()) == before
+
+
 def test_complex_theory(tmp_path, ladder, ref):
     ref.update(observable='normalized_coherence_rho12',
                values={'real': [0.2, 0., -0.2], 'imag': [-0.2, -1/3, -0.2]})
