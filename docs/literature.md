@@ -237,3 +237,10 @@ In particular, the width near 175° exceeds the reading bound.
 See the [shared-angle evidence](../examples/literature003/su2025_fig2_comparison.md)
 for the source limitations. The [Shi equation comparison](../examples/literature002/README.md)
 retains its own finite-probe and pole criteria.
+
+
+### Jing 2020 resonant LO equation benchmark
+
+The [Jing et al. (2020)](https://doi.org/10.1038/s41567-020-0918-5) benchmark compares the cold, resonant, LO-only response at finite probe against Methods Eqs. (3)–(5). Its `resonant_lo` analysis compares `absorption_per_rabi` in us/rad at 18 positive `rf_rabi` points in rad/us on the exact grid, with `atol = 1e-12` us/rad and `rtol = 0`. The result tests the theoretical equation at fixed nominal parameters.
+
+Use the [profile](../examples/literature004/jing2020_resonant_lo.json), [reference](../examples/literature004/reference.json), [benchmark policy](../examples/literature004/benchmark.json), [manifest](../examples/literature004/manifest.json), [execution guide](../examples/literature004/README.md), and [evidence review](../examples/literature004/evidence_review.md).

@@ -1,0 +1,82 @@
+{
+  "schema_version": 2,
+  "mode": "literature",
+  "source": {
+    "title": "Atomic superheterodyne receiver based on microwave-dressed Rydberg spectroscopy",
+    "doi": "10.1038/s41567-020-0918-5",
+    "url": "https://laserspec.sxu.edu.cn/docs/2020-09/6f9a83e33f82405caa24290a90e1a35f.pdf",
+    "locations": [
+      "Jing et al., Nature Physics 16, 911-915 (2020), Fig. 1a.",
+      "Methods, PDF page 6, Theory, Eqs. (3)-(5) and the definitions below Eq. (5).",
+      "Methods, PDF page 6, Cs state assignments, decay rate and optical Rabi frequencies."
+    ],
+    "assumptions": [
+      "Cold stationary limit of Methods Eq. (5) with zero signal and all detunings zero. The only decay is 2 to 1. No transit reset, laser dephasing or velocity average.",
+      "Use the reported central Rabi frequencies as fixed inputs to the ideal equation. The probe is finite. Experimental uncertainties are not propagated.",
+      "The 18 positive LO amplitudes are benchmark choices. At zero LO the lossless fourth state decouples and the stationary solution is not unique.",
+      "State labels follow the paper's effective Cs basis. The RF sign is immaterial at zero RF detuning. No ARC channel selection or absolute optical calibration is inferred.",
+      "Compare -Im(rho12)/Omega_p with the shape of Eq. (5) times the resonant two-level absorption per probe Rabi. No measured transmission or receiver sensitivity is used."
+    ]
+  },
+  "model": {
+    "state_labels": [
+      "1: Cs 6S1/2 F=4",
+      "2: Cs 6P3/2 F=5",
+      "3: Cs 47D5/2",
+      "4: Cs 48P3/2"
+    ],
+    "rabi_rad_per_us": {
+      "probe": 35.814156250923645,
+      "coupling": 6.094689747964199,
+      "rf": 30.528301462383798
+    },
+    "detunings_rad_per_us": {
+      "probe": 0.0,
+      "coupling": 0.0,
+      "rf": 0.0
+    },
+    "population_jumps": [
+      {
+        "source": 2,
+        "target": 1,
+        "rate_per_us": 32.67256359733385
+      }
+    ],
+    "dephasing_rates_per_us": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "transit_rate_per_us": 0.0,
+    "rf_detuning_sign": -1
+  },
+  "analyses": [
+    {
+      "name": "resonant_lo",
+      "kind": "spectrum",
+      "axis": "rf_rabi",
+      "values_rad_per_us": [
+        1.52641507311919,
+        3.05283014623838,
+        6.10566029247676,
+        9.15849043871514,
+        12.21132058495352,
+        15.264150731191899,
+        17.625523067209333,
+        19.843395950549468,
+        22.89622609678785,
+        30.528301462383798,
+        38.160376827979746,
+        45.7924521935757,
+        61.056602924767596,
+        91.5849043871514,
+        122.11320584953519,
+        183.1698087743028,
+        244.22641169907038,
+        305.28301462383797
+      ],
+      "overrides_rad_per_us": {},
+      "backend": "direct"
+    }
+  ]
+}
