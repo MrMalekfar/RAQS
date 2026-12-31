@@ -42,6 +42,14 @@ def _range(value, name):
     return lo, hi
 
 
+def field_directions_deg(model, angle):
+    """Actual lab directions in the common field order, for an analysis angle."""
+    angle = _real(angle, 'analysis angle')
+    return {name: _real(field['direction_deg'] + field['angle_multiplier']*angle,
+                        'actual field direction')
+            for name, field in model['fields'].items()}
+
+
 def parse_graph_literature(document):
     data = _object(document, ('schema_version', 'mode', 'source', 'model', 'analyses'), 'graph literature profile')
     _require(type(data['schema_version']) is int and data['schema_version'] == 3 and data['mode'] == 'literature',
@@ -99,15 +107,24 @@ def parse_graph_literature(document):
         _real(optical[key], key, positive=True)
     overlap = optical['overlap']
     _require(isinstance(overlap, dict), 'overlap requires an object.')
-    kind = _choice(overlap.get('kind'), ('none', 'equal_cylinders'), 'overlap kind')
+    kind = _choice(overlap.get('kind'), ('none', 'equal_cylinders', 'gaussian_beams'), 'overlap kind')
     if kind == 'none':
         _object(overlap, ('kind',), 'overlap')
     else:
-        _object(overlap, ('kind', 'field', 'diameter_m', 'application'), 'overlap')
+        geometry = (('probe_waist_m', 'field_waist_m', 'offset_m') if kind == 'gaussian_beams'
+                    else ('diameter_m',))
+        _object(overlap, ('kind', 'field', 'application', *geometry), 'overlap')
         _require(isinstance(overlap['field'], str) and overlap['field'] in fields and overlap['field'] != probe['field'],
                  'overlap field must be a non-probe field.')
         _choice(overlap['application'], ('density', 'interaction_path'), 'overlap application')
-        _real(overlap['diameter_m'], 'beam diameter', positive=True)
+        if kind == 'gaussian_beams':
+            _require(any(edge['field'] == overlap['field'] and edge['rabi_rad_per_us'] > 0
+                         for edge in drives.values()), 'Gaussian overlap field must drive a transition.')
+            for key in ('probe_waist_m', 'field_waist_m'):
+                _real(overlap[key], key, positive=True)
+            _real(overlap['offset_m'], 'offset_m', nonnegative=True)
+        else:
+            _real(overlap['diameter_m'], 'beam diameter', positive=True)
     names = set()
     for analysis in _array(data['analyses'], 'analyses', minimum=1):
         _object(analysis, ('name', 'kind', 'scan_field', 'angles_deg', 'scan_rad_per_us', 'peak_window_rad_per_us',
@@ -129,8 +146,12 @@ def parse_graph_literature(document):
         off = _strings(analysis['reference_drives_off'], 'reference drives off', minimum=1)
         _require(len(set(off)) == len(off) and set(off) <= drives.keys() and model['probe_drive'] not in off,
                  'reference drives must be distinct non-probe drives.')
-        q = _object(analysis['quadrature'], ('method', 'temperature_k', 'atom_mass_kg', 'n_sigma', 'velocity_scale_ms',
-                     'initial_nodes', 'max_refinements', 'coherence_atol', 'coherence_rtol', 'metric_rtol'), 'quadrature')
+        raw = analysis['quadrature']
+        keys = ('method', 'temperature_k', 'atom_mass_kg', 'n_sigma', 'velocity_scale_ms',
+                'initial_nodes', 'max_refinements', 'coherence_atol', 'coherence_rtol', 'metric_rtol')
+        if isinstance(raw, dict) and 'velocity_axis_field' in raw:
+            keys += ('velocity_axis_field',)
+        q = _object(raw, keys, 'quadrature')
         _choice(q['method'], ('convolution', 'tensor'), 'quadrature method')
         _real(q['temperature_k'], 'temperature', nonnegative=True)
         for key in ('atom_mass_kg', 'n_sigma', 'velocity_scale_ms', 'coherence_atol', 'metric_rtol'):
@@ -139,7 +160,22 @@ def parse_graph_literature(document):
         nodes = _integer(q['initial_nodes'], 'initial nodes', minimum=3)
         _require(nodes % 2 == 1, 'initial nodes must be odd.')
         _integer(q['max_refinements'], 'max refinements', minimum=1)
-        if q['method'] == 'convolution':
+        axis = q.get('velocity_axis_field')
+        if 'velocity_axis_field' in q:
+            _require(isinstance(axis, str) and axis in fields,
+                     'velocity axis must name a declared field.')
+        if kind == 'gaussian_beams' or axis is not None:
+            for angle in angles:
+                directions = field_directions_deg(model, angle)
+                reference = directions[axis] if axis is not None else 0.
+                for field_name, direction in directions.items():
+                    relative = _real(direction-reference, 'relative velocity direction')
+                    if q['method'] == 'convolution' and field_name != analysis['scan_field']:
+                        _require(abs(np.sin(np.deg2rad(relative))) < 1e-12,
+                                 'convolution requires transverse shifts only on the scanned field.')
+                if kind == 'gaussian_beams':
+                    _real(directions[overlap['field']]-directions[probe['field']], 'relative overlap direction')
+        elif q['method'] == 'convolution':
             for field_name, field in fields.items():
                 if field_name != analysis['scan_field']:
                     _require(all(abs(np.sin(np.deg2rad(field['direction_deg'] + field['angle_multiplier']*a))) < 1e-12

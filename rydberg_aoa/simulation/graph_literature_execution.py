@@ -10,7 +10,8 @@ from scipy.signal import fftconvolve
 from scipy.integrate import quad
 
 from ..exceptions import PhysicsCalculationError
-from ..config.graph_literature import parse_graph_literature
+from ..config.graph_literature import field_directions_deg, parse_graph_literature
+from ..config.laboratory import _real
 from ..physics.hamiltonian.resolved_operators import resolved_hamiltonian, resolved_collapse_ops
 from ..physics.lindblad.solve_steady_state_direct import AffineHermitianSteadyState
 from ..physics.lindblad.create_transit_reset_collapse_ops import create_prepared_transit_reset_ops
@@ -59,11 +60,22 @@ class GraphStationarySolver(AffineHermitianSteadyState):
         return rho[:, p['source']-1, p['target']-1] * np.exp(1j*p['phase_rad']) / p['rabi_rad_per_us']
 
 
-def wavevectors(model, angle):
+def wavevectors(model, angle, velocity_axis_field=None):
     """Columns are longitudinal and transverse k in rad/us per (m/s)."""
-    directions = np.deg2rad([f['direction_deg']+f['angle_multiplier']*angle for f in model['fields'].values()])
     magnitude = 2*np.pi*1e-6 / np.array([f['wavelength_m'] for f in model['fields'].values()])
-    return magnitude[:, None]*np.stack((np.cos(directions), np.sin(directions)), axis=1)
+    if velocity_axis_field is None:
+        directions = np.deg2rad([f['direction_deg']+f['angle_multiplier']*angle for f in model['fields'].values()])
+        return magnitude[:, None]*np.stack((np.cos(directions), np.sin(directions)), axis=1)
+
+    directions = field_directions_deg(model, angle)
+    reference = directions[velocity_axis_field]
+    relative = np.array([_real(value-reference, 'relative velocity direction') % 360.
+                         for value in directions.values()])
+    radians = np.deg2rad(relative)
+    longitudinal, transverse = np.cos(radians), np.sin(radians)
+    transverse[np.isin(relative, (0., 180.))] = 0.
+    longitudinal[np.isin(relative, (90., 270.))] = 0.
+    return magnitude[:, None]*np.stack((longitudinal, transverse), axis=1)
 
 
 def velocity_rule(q, count):
@@ -97,7 +109,7 @@ def _average(solver, base, scan_index, grid, shifts, weights):
 def thermal_response(solver, model, analysis, angle, grid, nodes):
     q = analysis['quadrature']
     v, w, sigma = velocity_rule(q, nodes)
-    k = wavevectors(model, angle)
+    k = wavevectors(model, angle, q.get('velocity_axis_field'))
     index = list(model['fields']).index(analysis['scan_field'])
     base = np.array([f['detuning_rad_per_us'] for f in model['fields'].values()])
     if analysis['scan_field'] in solver.inactive_fields:
@@ -114,6 +126,8 @@ def thermal_response(solver, model, analysis, angle, grid, nodes):
         shift = -(v[:, None, None]*k[:, 0] + v[None, :, None]*k[:, 1]).reshape(-1, len(base))
         return _average(solver, base, index, grid, shift, np.outer(w, w).ravel())
     width = abs(k[index, 1])*sigma
+    if (q.get('velocity_axis_field') is not None or model['optical_readout']['overlap']['kind'] == 'gaussian_beams') and width <= 1e-12:
+        return _average(solver, base, index, grid, -v[:, None]*k[:, 0], w)
     step = grid[1]-grid[0]
     padding = int(np.ceil(q['n_sigma']*width/step)) if width > 1e-12 else 0
     expanded = grid[0] + np.arange(-padding, len(grid)+padding)*step
@@ -165,6 +179,52 @@ def cylinder_overlap_fraction(angle_deg, diameter, length):
     return fraction
 
 
+def gaussian_overlap_fraction(angle_deg, probe_waist_m, field_waist_m, offset_m, length):
+    """Probe-intensity-weighted mean field intensity, relative to its peak."""
+    angle = _real(angle_deg, 'Gaussian relative angle')
+    wp = _real(probe_waist_m, 'probe waist [m]', positive=True)
+    wf = _real(field_waist_m, 'field waist [m]', positive=True)
+    offset = _real(offset_m, 'beam offset [m]', nonnegative=True)
+    length = _real(length, 'probe path length [m]', positive=True)
+    reduced = angle % 180.
+    if reduced == 0.:
+        sine, cosine = 0., 1.
+    elif reduced == 90.:
+        sine, cosine = 1., 0.
+    else:
+        sine = abs(math.sin(math.radians(reduced)))
+        cosine = abs(math.cos(math.radians(reduced)))
+
+    # Scaled hypotenuses avoid overflowing A or B even for very large waists.
+    a_scale = max(wf, wp*cosine)
+    a = math.hypot(wf/a_scale, (wp*cosine)/a_scale)
+    b_scale = max(wf, wp)
+    b = math.hypot(wf/b_scale, wp/b_scale)
+    try:
+        attenuation = math.exp(-2*((offset/b_scale)/b)**2)
+        if sine == 0.:
+            longitudinal = 1.
+        else:
+            log_u = (math.log(sine) + math.log(length) - math.log(a_scale)
+                     - math.log(a) - math.log(2.)/2)
+            if log_u > math.log(27.):
+                # erf(u) rounds to one. Evaluate its ratio without forming
+                # an unrepresentably large u.
+                longitudinal = math.exp(math.log(math.sqrt(math.pi)/2) - log_u)
+            else:
+                u = math.exp(log_u)
+                # The quadratic correction is below floating-point precision
+                # in the small-u limit.
+                longitudinal = (math.sqrt(math.pi)/2 * (math.erf(u)/u)
+                                if u*u > np.finfo(float).eps else 1.)
+        fraction = ((wf/a_scale)/a) * ((wf/b_scale)/b) * attenuation * longitudinal
+    except (OverflowError, ValueError, ZeroDivisionError) as exc:
+        raise PhysicsCalculationError('LIT-003: unresolved Gaussian overlap fraction.') from exc
+    if not math.isfinite(fraction) or not 0. < fraction <= 1.:
+        raise PhysicsCalculationError('LIT-003: unresolved Gaussian overlap fraction.')
+    return fraction
+
+
 def optical_response(model, angle, coherence, background):
     read = model['optical_readout']
     probe = next(e for e in model['drives'] if e['name'] == model['probe_drive'])
@@ -174,11 +234,18 @@ def optical_response(model, angle, coherence, background):
     depth = 2*np.pi*read['path_length_m']/wavelength
     overlap = read['overlap']
     fraction = 1.
-    if overlap['kind'] == 'equal_cylinders':
-        field = model['fields'][overlap['field']]
-        p = model['fields'][probe['field']]
-        relative = field['direction_deg']-p['direction_deg']+(field['angle_multiplier']-p['angle_multiplier'])*angle
-        fraction = cylinder_overlap_fraction(relative, overlap['diameter_m'], read['path_length_m'])
+    if overlap['kind'] in ('equal_cylinders', 'gaussian_beams'):
+        if overlap['kind'] == 'gaussian_beams':
+            directions = field_directions_deg(model, angle)
+            relative = _real(directions[overlap['field']]-directions[probe['field']], 'relative overlap direction')
+            fraction = gaussian_overlap_fraction(
+                relative, overlap['probe_waist_m'], overlap['field_waist_m'],
+                overlap['offset_m'], read['path_length_m'])
+        else:
+            field = model['fields'][overlap['field']]
+            p = model['fields'][probe['field']]
+            relative = field['direction_deg']-p['direction_deg']+(field['angle_multiplier']-p['angle_multiplier'])*angle
+            fraction = cylinder_overlap_fraction(relative, overlap['diameter_m'], read['path_length_m'])
         if overlap['application'] == 'density':
             chi, chi0 = fraction*chi, fraction*chi0
         else:
@@ -277,6 +344,21 @@ def _angle_analysis(model, analysis):
                'normalization_angle_deg': float(angles[0]), 'quadrature_history': histories,
                'stationary_states_certified': solver.count+background.count}
     receipt.update({k: min(v, background.metrics[k]) if k.startswith('min') else max(v, background.metrics[k]) for k,v in solver.metrics.items()})
+    overlap = model['optical_readout']['overlap']
+    axis = q.get('velocity_axis_field')
+    if overlap['kind'] == 'gaussian_beams' or axis is not None:
+        directions = [field_directions_deg(model, angle) for angle in angles]
+        probe_field = solver.probe['field']
+        sigma = math.sqrt(Boltzmann*q['temperature_k']/q['atom_mass_kg'])
+        receipt.update(
+            quadrature=dict(q), velocity_axis_field=axis,
+            velocity_axis_directions_deg=[row[axis] if axis is not None else 0. for row in directions],
+            field_directions_deg={field: [row[field] for row in directions] for field in model['fields']},
+            velocity_sigma_ms=sigma,
+            gaussian_tail_probability_1d=(math.erfc(q['n_sigma']/math.sqrt(2.)) if sigma else 0.),
+            overlap=dict(overlap), overlap_fraction=result['overlap_fraction'].tolist(),
+            overlap_relative_angles_deg=([row[overlap['field']]-row[probe_field] for row in directions]
+                                         if overlap['kind'] != 'none' else None))
     return receipt, result
 
 
