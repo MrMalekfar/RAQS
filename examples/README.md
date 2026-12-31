@@ -27,6 +27,7 @@ Each JSON run profile is an independent input. Preserve the original and edit a 
 | [literature002](literature002/) | Effective literature model with the Shi et al. (2021) theoretical spectrum and pole benchmark, reference implementation and validation workflow |
 | [literature003](literature003/) | Stationary optical graphs and thermal angle spectra; Su et al. (2025) exploratory candidates |
 | [literature004](literature004/) | Jing et al. (2020) resonant LO theoretical equation benchmark; see the [guide](literature004/README.md) |
+| [literature005](literature005/) | Shylla et al. (2025) measured Cs EIT linewidth comparison; see the [guide](literature005/README.md) |
 
 The `literature001` manifest is a reference test input and must retain its provenance. A profile named after a paper alone cannot establish reproduction of its experiment. Profile parsers and executors define supported behavior.
 
