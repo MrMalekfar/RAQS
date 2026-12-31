@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import json
+import math
 import re
 
 import numpy as np
@@ -55,11 +56,40 @@ def parse_graph_literature(document):
     _require(type(data['schema_version']) is int and data['schema_version'] == 3 and data['mode'] == 'literature',
              'schema 3 literature required.')
     _parse_source(data['source'])
-    model = _object(data['model'], ('state_labels', 'fields', 'drives', 'population_jumps',
-                    'dephasing_rates_per_us', 'transit_rate_per_us', 'probe_drive', 'optical_readout'), 'graph model')
+    raw_model = data['model']
+    keys = ('state_labels', 'fields', 'drives', 'population_jumps',
+            'dephasing_rates_per_us', 'transit_rate_per_us', 'probe_drive', 'optical_readout')
+    if isinstance(raw_model, dict) and 'population_reservoir' in raw_model:
+        keys += ('population_reservoir',)
+    model = _object(raw_model, keys, 'graph model')
     labels = _strings(model['state_labels'], 'state_labels', minimum=2)
     n = len(labels)
     _require(len(set(labels)) == n, 'state labels must be distinct.')
+    if 'population_reservoir' in model:
+        reservoir = _object(model['population_reservoir'], ('label', 'preparation', 'initial_population',
+                            'rate_source', 'loss_rates_per_us', 'return_rates_per_us'), 'population reservoir')
+        label = reservoir['label']
+        _require(isinstance(label, str) and bool(label.strip()) and label == label.strip()
+                 and label not in {state.strip() for state in labels},
+                 'reservoir label must be a distinct nonempty stripped state name.')
+        _require(reservoir['preparation'] == 'ground', 'reservoir preparation must be ground.')
+        _require(_real(reservoir['initial_population'], 'initial reservoir population') == 0.,
+                 'initial reservoir population must be zero.')
+        source = reservoir['rate_source']
+        _require(isinstance(source, str) and bool(source.strip()), 'reservoir rate source is required.')
+        totals = []
+        for name in ('loss_rates_per_us', 'return_rates_per_us'):
+            values = _array(reservoir[name], name)
+            _require(len(values) == n, 'one reservoir rate per retained state is required.')
+            rates = [_real(rate, name, nonnegative=True) for rate in values]
+            try:
+                total = math.fsum(rates)
+            except OverflowError as exc:
+                raise PhysicsConfigurationError('LIT-003: nonfinite total reservoir rate.') from exc
+            _require(math.isfinite(total), 'nonfinite total reservoir rate.')
+            totals.append(total)
+        _require((totals[0] > 0 and totals[1] > 0) or totals == [0., 0.],
+                 'reservoir loss and return must both be positive or both zero.')
     fields = model['fields']
     _require(isinstance(fields, dict) and bool(fields), 'fields must be a nonempty object.')
     for name, field in fields.items():

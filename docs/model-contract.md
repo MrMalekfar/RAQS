@@ -20,7 +20,7 @@ Ordinary multipoint studies require `execute_study`.
 | Prescribed, 2 | Same prepared ladder; explicit environment and execution when applicable | Diagnostics, configured spectrum and sensing |
 | Experimental, 1 or 2 | Experimentally declared fields/levels resolved by the canonical atomic pipeline | Configured diagnostics and sensing; schema 2 adds explicit thermal/spectrum controls |
 | Literature, 2 | Four distinct effective states in ladder order, ground first; paper-supplied values | Stationary spectra and ground-prepared weak-probe pole analyses |
-| Literature, 3 | Effective rooted tree, ground first, one earlier coherent parent per excited state | Stationary angle spectra with optional thermal averaging and declared optical readout |
+| Literature, 3 | Effective rooted tree, ground first, one earlier coherent parent per excited state, optional dark reservoir (§9) | Stationary angle spectra with optional thermal averaging and declared optical readout |
 
 The accepted fields and combinations are defined by the
 [profile guide](usage.md) and [Literature schemas](literature.md).
@@ -362,7 +362,7 @@ and initial populations. For a closed extended model require
 opposite fluxes. For irreversible loss, account for the missing trace in a
 cumulative sink. Reject silent renormalization or automatic reinjection.
 Require the zero-exchange limit to recover the declared internal dynamics.
-These are acceptance conditions for future work. A01 enables no new optical
+Section 9 applies these conditions to a closed extension. A01 enables no new optical
 pumping, arbitrary initial mixtures or multilevel sensing route.
 
 ### 7.5 Independent checks
@@ -485,3 +485,77 @@ The [A02 tests](../tests/test_thermal_optical_geometry.py) compare direct
 spatial quadrature and independent collinear velocity integration against
 the production paths. They also check the zero-temperature response and
 failure on inadequate refinement.
+
+## 9. Optical pumping and population accounting
+
+[Issue #59](https://github.com/MrMalekfar/RAQS/issues/59) implements the
+closed extended case of §7.4 for stationary Literature schema 3. The
+[profile guide](literature.md) gives a synthetic example. An optical drive
+can excite an atom from the retained ground state. Branching from that
+excited state into a dark state then reduces the population available to
+the probe. Incoherent return competes with this pumping. The profile must
+identify the physical or synthetic basis for both sets of rates.
+
+### 9.1 Basis and channels
+
+The optional `model.population_reservoir` declares one dark state D with
+a distinct label. The N entries of `state_labels` remain the retained
+basis, with ground g first. For active exchange, append D after those N
+states. Its Hamiltonian row, column and detuning coefficients are zero.
+Preparation is the ground projector with zero initial population in D.
+A stationary solve uses the unique trace-one solution. The preparation
+cannot select a solution of a rank-deficient stationary system.
+
+In retained order, let ℓᵢ and rᵢ be the declared loss and return rates in
+µs⁻¹. Each nonzero rate adds a separate Lindblad operator.
+
+```text
+Lᵢ = √ℓᵢ |D⟩⟨i|         Rᵢ = √rᵢ |i⟩⟨D|
+J_out = Σᵢ ℓᵢ ρᵢᵢ        J_in = ρ_DD Σᵢ rᵢ
+dρ_DD/dt = J_out − J_in = −d Tr(Pρ)/dt
+P = Σᵢ |i⟩⟨i|           Tr(Pρ) + ρ_DD = 1
+```
+
+These are additional branches. When a measured total decay already
+includes a dark channel, split that total between the retained jumps and
+the loss rates before entering it. The solver cannot infer that split.
+The transit term on the extended space is
+`Γ_t (Tr(Pρ) |g⟩⟨g| − (Pρ + ρP)/2)`. It includes the ground self-jump
+and never returns D to g. Projector dephasing stays on retained levels.
+Probe coherence uses the full trace-one state without dividing by the
+retained population. Optical averaging and readout then follow §8.
+
+Both totals must be positive, or both zero. With two zero arrays the
+empty dark state is omitted and the internal model is recovered exactly.
+This is a boundary condition. Scaling two positive rates toward zero at
+a fixed ratio can leave finite stationary dark population as equilibration
+becomes arbitrarily slow. The stationary and zero-exchange limits need
+not commute.
+
+### 9.2 Checks and limits
+
+For a resonant g–e drive of magnitude Ω, let Γ denote decay from e to g,
+ℓ loss from e to D and r return from D to g. With no transit or pure
+dephasing the optical coherence decays at (Γ + ℓ)/2. Stationary balance
+gives the following analytic control.
+
+```text
+p_e = Ω² / ((Γ + ℓ)² + (2 + ℓ/r) Ω²)
+p_D = (ℓ/r) p_e           p_g = 1 − p_e − p_D
+```
+
+The [A03 tests](../tests/test_open_population.py) check this limit,
+the action of independent jumps on a coherent input, a separately built
+QuTiP stationary state, transit isolation and exact zero-exchange spectra.
+The [graph solver](../rydberg_aoa/simulation/graph_literature_execution.py)
+certifies the extended density matrix under the existing NUM-SS-001
+criteria. It also checks the population sum and absolute flux imbalance
+using the existing trace and absolute stationarity tolerances respectively.
+Signal and reference budgets report extrema over solved states including
+velocity samples and grid refinement. They are numerical diagnostics,
+not populations averaged over a measured velocity distribution.
+
+This model assumes one memoryless dark pool with fixed rates. It supplies
+no microscopic branching calculation, time evolution, irreversible sink,
+coherent dark-state drive or general magnetic-sublevel pumping. Neither
+the prepared atomic pipeline nor the experimental data are modified.

@@ -55,3 +55,19 @@ directions alongside the existing convergence history. Analytic limits,
 independent numerical comparisons, compatibility and scientific review are
 required for acceptance. The synthetic example does not establish experimental
 agreement.
+
+## Proposed A03 addendum — 2026-12-31
+
+[A03 issue #59](https://github.com/MrMalekfar/RAQS/issues/59) proposes
+[section 9 of the model contract](../model-contract.md#9-optical-pumping-and-population-accounting).
+The schema-3 opt-in declares a single dark reservoir, explicit loss and
+return rates, and ground preparation. Coherent drives and declared incoherent
+branches provide the modeled pumping. Transit reset remains internal.
+
+Both exchange totals must be positive or both zero. Zero exchange retains
+the original numerical route. The extension requires a unique stationary
+solution and reports the retained and external population budget for signal
+and reference samples. It does not introduce transient evolution, implicit
+branches, irreversible sinks or ARC changes. Synthetic controls provide
+numerical evidence rather than experimental calibration. Scientific and
+maintainer review remain necessary before acceptance.
