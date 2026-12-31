@@ -400,3 +400,88 @@ amplitudes from angular coefficients and ARC reduced electronic matrix
 elements and compares the selected candidates in order. It shares the
 radial input with ARC. Neither test calibrates the absolute radial data,
 a nonzero-temperature bath or the efficiency of a laboratory preparation.
+
+## 8. Thermal averaging and optical beam geometry
+
+**Proposed for [A02](https://github.com/MrMalekfar/RAQS/issues/58)** on
+`3dabe0c`. The [decision record](decision-records/0003-model-contract.md)
+and [profile guide](literature.md) cover this opt-in extension to stationary
+Literature schema 3. It leaves the prepared atomic channel in §7, the
+ordinary spectrum and temporal Doppler models, and existing profiles intact.
+
+### 8.1 Optical weighting
+
+For `gaussian_beams`, take z along the probe and x in the plane of the
+two propagation directions. The probe path extends from −L/2 to L/2.
+At closest approach the other axis passes through (0,d,0), with d ≥ 0
+along y. Its axis direction makes a signed angle θ with the probe. The
+angles are the actual field directions at each scan point, including
+their respective angle multipliers. Both waists are fixed
+[1/e² irradiance radii](https://www.edmundoptics.com/knowledge-center/application-notes/lasers/gaussian-beam-propagation).
+Use metres for all lengths and radians in the equations.
+
+Let the subscripts p and f denote the probe and the selected field.
+Normalize each irradiance by its on-axis value. Define the scalar fraction
+as the mean relative field irradiance sampled by the probe power.
+
+```text
+P(x,y)   = exp(−2(x²+y²)/wp²)
+F(x,y,z) = exp(−2((x cosθ − z sinθ)² + (y−d)²)/wf²)
+η = ∫ dz ∫ dx dy P F / (L ∫ dx dy P)
+```
+
+The transverse integrals cover the entire plane. Completing both squares
+gives the following result after averaging along z.
+
+```text
+A = sqrt(wf² + wp² cos²θ)        B = sqrt(wf² + wp²)
+u = L abs(sinθ) / (sqrt(2) A)
+η = (wf/A)(wf/B) exp(−2d²/B²) g(u)
+g(u) = sqrt(π) erf(u)/(2u)      g(0) = 1
+```
+
+For either collinear direction the fraction is
+`wf²/(wf²+wp²) exp(−2d²/(wf²+wp²))`. Equal centered waists give 1/2.
+A broad, centered field tends to full overlap at fixed L. The equal-cylinder
+model keeps its original uniform intensity normalization.
+
+Use the fraction once, after averaging complex coherence. In `density`
+mode multiply both susceptibilities by η. In `interaction_path` mode
+use `η χ + (1−η) χ_ref` for the signal and keep `χ_ref` unchanged.
+Apply the Beer–Lambert exponential last. This is a lumped optical model.
+The declared Rabi frequencies stay fixed throughout the calculation.
+Diffraction, spatially varying saturation, wavefront curvature and detector
+apertures require additional spatial modeling. The fraction alone cannot
+establish agreement with an experimental linewidth.
+
+### 8.2 Velocity coordinates and convergence
+
+For a field with laboratory direction α and a chosen velocity axis β,
+project the Doppler shift onto that orthonormal velocity frame.
+
+```text
+Δ(v) = Δ − (2π × 10⁻⁶ / λ) [v_parallel cos(α−β) + v_perp sin(α−β)]
+```
+
+Wavelength λ is in metres, velocity in m/s and detuning in rad/µs.
+By default β is zero. With `quadrature.velocity_axis_field`, β follows
+the named field for each angle. Rotation preserves an isotropic Maxwell
+distribution. Finite rectangular truncation and quadrature can depend on
+the frame. Rotating the fields and their chosen axis together must leave
+the projected shifts unchanged.
+
+The tensor method integrates both components where needed. Convolution
+requires every unscanned field to have zero transverse projection in the
+chosen frame at every declared angle. Co- and counter-propagation reduce
+to a single velocity integral with opposite relative Doppler signs.
+At zero temperature only the zero-velocity response contributes. Optical
+overlap can still vary with angle.
+
+Retain the independent velocity and spectral refinement checks of §4.
+The nominal one-dimensional omitted Gaussian probability at positive
+temperature is `erfc(n_sigma/√2)`. Spectral error also depends on the
+response outside the sampled interval. Check sensitivity to the cut-off separately.
+The [A02 tests](../tests/test_thermal_optical_geometry.py) compare direct
+spatial quadrature and independent collinear velocity integration against
+the production paths. They also check the zero-temperature response and
+failure on inadequate refinement.

@@ -76,9 +76,42 @@ The thermal controls are declared in `quadrature`. `temperature_k` and `atom_mas
 
 The four-state and graph routes share `resolved_hamiltonian` and `resolved_collapse_ops` for already resolved operators. Their adapters retain the declared frame, basis, population channels, RF phase and transit conventions. The graph adapter uses the reusable `AffineHermitianSteadyState` batch solver. The ordinary scalar and Doppler solvers retain their established algorithms; both affine routes use the same column-stacked diagonal commutator. The graph solver builds the Liouvillian from the declared Hamiltonian and collapse matrices, then expresses it in an orthonormal Hermitian basis. It replaces the ground population equation by a scaled trace-one equation. The batch solver checks the numerical rank of each constrained system and certifies the original generator residual (including its imaginary component), trace, Hermiticity and positivity using the existing NUM-SS-001 tolerances. It does not repair states. Tests compare this route with an independently assembled matrix Lindblad action and QuTiP.
 
-`optical_readout` declares density, effective probe dipole in C m, and path length. The probe phase is removed from the normalized coherence. The complex susceptibility uses the SI conversion `chi=-2*N*mu^2/(epsilon_0*hbar*1e6) * rho_probe/Omega_probe` (Omega in rad/µs). A single Beer-Lambert exponent gives transmission after the coherent thermal average. Optional `overlap.kind: "equal_cylinders"` models two finite identical circular cylinders crossing centrally with the declared diameter and path length. `application: "density"` scales the entire optical density by the overlap fraction, as in the Su manuscript's approximation. `application: "interaction_path"` instead combines the EIT susceptibility over the overlap fraction and the reference susceptibility over the remaining fraction. `kind: "none"` uses the full optical path. The overlap calculation integrates the intersection of rotated rectangular sections through the circular cross-section. It does not implement Gaussian beam propagation.
+`optical_readout` declares density, effective probe dipole in C m, and path length. The probe phase is removed from the normalized coherence. The complex susceptibility uses the SI conversion `chi=-2*N*mu^2/(epsilon_0*hbar*1e6) * rho_probe/Omega_probe` (Omega in rad/µs). A single Beer-Lambert exponent gives transmission after the coherent thermal average. Optional `overlap.kind: "equal_cylinders"` models two finite identical circular cylinders crossing centrally with the declared diameter and path length. `application: "density"` scales the entire optical density by the overlap fraction, as in the Su manuscript's approximation. `application: "interaction_path"` instead combines the EIT susceptibility over the overlap fraction and the reference susceptibility over the remaining fraction. `kind: "none"` uses the full optical path. The overlap calculation integrates the intersection of rotated rectangular sections through the circular cross-section. This cylinder model does not implement Gaussian beam propagation.
 
 The EIT contrast is transmission minus reference transmission at the same angle and detuning. The maximum in the declared window sets the height; the nearest interpolated half-height crossings define FWHM. Missing crossings and a maximum at the edge of the peak window are calculation errors. Reported relative height is divided by the first declared angle's height, and the spectral merit is relative height divided by FWHM in MHz. The output contains each refined detuning grid and its complex coherence, susceptibility, transmissions and contrast under `angle_<index>_refined_*`, along with the common declared grid for plotting. The `axis_deg`, `peak_height`, `relative_peak_height`, `fwhm_mhz`, `peak_center_mhz`, `overlap_fraction` and `spectral_merit_per_mhz` arrays are indexed in declared angle order. The receipt includes separate velocity and spectral convergence histories.
+
+### Optional Gaussian geometry and velocity axis
+
+For a synthetic study, copy [the Su main-peak profile](../examples/literature003/su2025_main_peak.json) to a new file and label its source assumptions as a new synthetic experiment. Keep the original profile unchanged. Replace `model.optical_readout.overlap` in the copy with this JSON object.
+
+```json
+{
+  "kind": "gaussian_beams",
+  "field": "coupling",
+  "probe_waist_m": 0.0003,
+  "field_waist_m": 0.00045,
+  "offset_m": 0.00005,
+  "application": "interaction_path"
+}
+```
+
+The field must name a declared non-probe field with at least one drive whose Rabi amplitude is positive. The positive waists are the radii at which intensity falls to 1/e² of its axial value. The nonnegative offset is the separation outside the plane of the beam axes. The fraction is the absolute normalized intensity of the other field averaged with probe-intensity weighting over the fixed probe path. Select `density` to scale optical density or `interaction_path` to combine the EIT and reference path contributions. This approximation omits diffraction and spatially resolved Rabi-frequency solutions. This synthetic study does not establish a reproduction of Su's measurement.
+
+Optionally add `"velocity_axis_field": "probe"` to an analysis's `quadrature` object. The name must identify an existing field and defines the velocity axis for either `tensor` or `convolution`. Without it the axis remains laboratory +z. For convolution every non-scan field must be collinear with the selected axis at each analysis angle. Tensor integration permits non-collinear fields. Refinement checks and the zero-temperature limit remain applicable.
+
+For a quick cold synthetic control, use the values in [control()](../tests/test_thermal_optical_geometry.py#L24) on the copied Su profile. Set probe and coupling directions to 31° and 211°, and their Rabi amplitudes to 0.1 and 12 rad/µs. Set density to 1e14 m⁻³, angles to [0, 5, 180] degrees, scan start to −60, stop to 60 and count to 121, and peak window to [−40, 40] rad/µs. In quadrature set the velocity axis field to probe, temperature to 0 K, initial nodes to 3 and maximum refinements to 3. Retain the remaining quadrature values and the angle multipliers from the copied profile. These are synthetic control values, not paper data.
+
+Save the edited copy as `synthetic-cold.json` and run it from the repository root with a fresh output directory.
+
+```powershell
+python main.py --profile synthetic-cold.json --output-dir outputs/synthetic-cold --no-plots
+```
+
+Alternatively import the copy in the GUI and use Advanced structure for these declarations. Inspect spectra, overlap fractions and convergence histories before interpreting peak and width changes. Compare geometry choices at fixed other inputs and numerical tolerances.
+
+In `run_report.json`, each opt-in analysis records the declared `quadrature` and `overlap`, `velocity_axis_field` (null for laboratory +z), per-angle `velocity_axis_directions_deg`, and `field_directions_deg` mapping each field to its actual laboratory directions. It also records `velocity_sigma_ms`, `gaussian_tail_probability_1d`, per-angle `overlap_fraction`, and signed `overlap_relative_angles_deg` as field direction minus probe direction, or null for no overlap. The tail probability is zero at zero temperature and otherwise the nominal omitted one-dimensional Gaussian probability. It is not a spectral error estimate. Existing `quadrature_history` remains available. The separate completion receipt contains the hash manifest for the declared profile and output artifacts.
+
+See [model contract section 8](model-contract.md#8-thermal-averaging-and-optical-beam-geometry) for the physical definitions and limits. Existing declarations retain their meanings and defaults.
 
 ### Experimental angle reference
 

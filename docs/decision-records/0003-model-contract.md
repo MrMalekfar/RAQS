@@ -38,3 +38,20 @@ The proposed contract is supported by
 `tests/test_multilevel_preparation_contract.py` within its declared scope.
 Independent scientific and maintainer review of the contract, test evidence
 and compatibility are required before acceptance.
+
+## Proposed A02 addendum — 2026-12-30
+
+[A02 issue #58](https://github.com/MrMalekfar/RAQS/issues/58) proposes
+[section 8 of the model contract](../model-contract.md#8-thermal-averaging-and-optical-beam-geometry).
+It adds explicit schema-3 opt-ins for a Gaussian beam overlap approximation
+and a declared velocity axis. Existing profiles preserve their interpretation
+and laboratory-axis default. The Gaussian fraction is a probe-weighted
+intensity average over a fixed path. It does not solve spatially varying Rabi
+couplings or diffraction. Convolution remains limited to cases where all
+non-scan fields are collinear with the chosen velocity axis.
+
+The opt-in receipt records the geometry and thermal declarations and resolved
+directions alongside the existing convergence history. Analytic limits,
+independent numerical comparisons, compatibility and scientific review are
+required for acceptance. The synthetic example does not establish experimental
+agreement.
