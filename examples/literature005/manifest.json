@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "id": "shylla2025",
+  "revision": "1",
+  "kind": "measured_spectroscopy_comparison",
+  "profile": "shylla2025_cs_eit.json",
+  "profile_sha256": "1b78259ba43a4239e565035252ecd3d2d243f42a5146e27d1155b05171f23a60",
+  "reference_data": "reference.csv",
+  "reference_sha256": "3ddd1d1f7fc43fe59eb0096f75e4931c9cf53c35bf93f6efc1532d9303f23af9",
+  "source": {
+    "authors": "Dangka Shylla et al.",
+    "title": "Sensitivity Comparison of Rydberg Atom-Based Radio-Frequency Electric Field Detection: Ionization Current Versus Optical Readout",
+    "version": "arXiv:2509.15463v1",
+    "doi": "10.48550/arXiv.2509.15463",
+    "url": "https://arxiv.org/pdf/2509.15463v1",
+    "locations": [
+      "Shylla et al., arXiv:2509.15463v1, Secs. II-III, Figs. 1, 2(a) and 4(a), pp. 1-4.",
+      "NIST ark:/88434/mds2-3951, FIG4a coupling sweep, EIT width and fit standard deviation (MHz).",
+      "D. A. Steck, Cesium D Line Data, Eq. (1) solid phase and Table 2."
+    ],
+    "retrieved": "2026-12-31"
+  },
+  "measurement": {
+    "provider": "National Institute of Standards and Technology (NIST)",
+    "identifier": "ark:/88434/mds2-3951",
+    "catalog": "https://catalog.data.gov/dataset/dataset-in-support-of-publication-sensitivity-comparison-of-rydberg-atom-based-radio-frequ",
+    "url": "https://data.nist.gov/od/ds/mds2-3951/FIG4a_EIT_ION_WidthandAmplitude_with_CouplingRabiFrequency.csv",
+    "sha256": "10a39ce31e8aeae652eff09e564e46b2fd8928eb1f3dd7544140499646875d79",
+    "license": "https://www.nist.gov/open/license",
+    "modified": "2026-12-31",
+    "extraction": "All six rows from the Fig. 4(a) coupling scan in original order. Retained first three columns without rounding, replaced headings with ASCII names, saved UTF-8 LF. Other columns omitted. No raw voltage or fitted theory rows.",
+    "columns": [
+      "coupling_rabi_mhz",
+      "eit_fwhm_mhz",
+      "fit_sd_mhz"
+    ],
+    "units": [
+      "MHz",
+      "MHz",
+      "MHz"
+    ],
+    "uncertainty": "One standard deviation from each experimental spectrum fit. Calibration, covariance and additional systematic uncertainties unavailable."
+  },
+  "method": {
+    "probe_rabi_mhz": 3,
+    "observable": "EIT FWHM (MHz)",
+    "axis": "coupling Rabi frequency divided by 2 pi (MHz)",
+    "match": "Each source setting separately, no interpolation.",
+    "fit": "Unweighted Lorentzian centered at zero with constant baseline on [-10,10] MHz of the model contrast. Also compute direct half-height crossings.",
+    "residual": "Predicted fitted width minus measured width in MHz. No acceptance test against fit scatter.",
+    "numerics": "Check the recorded velocity and spectral refinement history and restart from the terminal grid with at least 193 initial spectral samples, requiring another refinement on each axis."
+  }
+}

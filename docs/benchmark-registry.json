@@ -128,6 +128,54 @@
         "tests/test_jing2020_benchmark.py",
         "examples/literature004/evidence_review.md"
       ]
+    },
+    {
+      "id": "shylla2025",
+      "status": "exploratory_experimental_comparison",
+      "source_doi": "10.48550/arXiv.2509.15463",
+      "comparison": {
+        "source_kind": "measured",
+        "method": "compare_shylla2025",
+        "profile": "examples/literature005/shylla2025_cs_eit.json",
+        "analysis": "main_peak",
+        "alignment": "exact",
+        "axis_units": "MHz",
+        "axes": [
+          "coupling_rabi"
+        ],
+        "axis_column": "coupling_rabi_mhz",
+        "observables": {
+          "fwhm_mhz": {
+            "units": "MHz",
+            "normalization": {
+              "kind": "none"
+            },
+            "column": "eit_fwhm_mhz",
+            "fit_sd_column": "fit_sd_mhz"
+          }
+        },
+        "uncertainty": "One standard deviation from each experimental spectrum fit. Calibration, covariance and additional systematic uncertainties unavailable."
+      },
+      "source_manifest": "examples/literature005/manifest.json",
+      "source_manifest_sha256": "7e811d186dc24e715e54c2ae636c78dec945cf5eba90476f13ce80180ccb47ba",
+      "profiles": [
+        {
+          "path": "examples/literature005/shylla2025_cs_eit.json",
+          "sha256": "1b78259ba43a4239e565035252ecd3d2d243f42a5146e27d1155b05171f23a60"
+        }
+      ],
+      "reference_data": {
+        "path": "examples/literature005/reference.csv",
+        "sha256": "3ddd1d1f7fc43fe59eb0096f75e4931c9cf53c35bf93f6efc1532d9303f23af9"
+      },
+      "observable_units": "Probe EIT FWHM and coupling Rabi frequency divided by 2 pi, both in MHz.",
+      "reference_method": "NIST mds2-3951 Fig. 4(a), six measured line fits compared with an effective 133Cs ladder.",
+      "acceptance": "Check input identity, numerical convergence and residual reproducibility. No statistical claim of experimental agreement.",
+      "verification": [
+        "tests/test_shylla2025_benchmark.py",
+        "rydberg_aoa/scripts/compare_shylla2025.py",
+        "examples/literature005/evidence_review.md"
+      ]
     }
   ]
 }
