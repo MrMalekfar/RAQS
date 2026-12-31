@@ -15,6 +15,10 @@ from ..config.laboratory import _real
 from ..physics.hamiltonian.resolved_operators import resolved_hamiltonian, resolved_collapse_ops
 from ..physics.lindblad.solve_steady_state_direct import AffineHermitianSteadyState
 from ..physics.lindblad.create_transit_reset_collapse_ops import create_prepared_transit_reset_ops
+from ..utils.validation import (
+    STEADY_STATE_POSITIVITY_TOLERANCE, STEADY_STATE_TRACE_TOLERANCE,
+    STEADY_STATE_STATIONARITY_ABS_TOLERANCE,
+)
 from .run_receipt import digest
 
 
@@ -36,11 +40,21 @@ def graph_operators(model, disabled=()):
             couplings.append((i, j, rabi))
         if edge['name'] == model['probe_drive']:
             probe = edge
-    h = resolved_hamiltonian(offsets, couplings, dtype='dense')
     jumps = [(row['source'] - 1, row['target'] - 1, row['rate_per_us'])
              for row in model['population_jumps']]
-    collapse = resolved_collapse_ops(n, jumps, model['dephasing_rates_per_us'])
-    collapse += create_prepared_transit_reset_ops(model['transit_rate_per_us'], n, 0)
+    reservoir = model.get('population_reservoir')
+    exchange = reservoir is not None and any(reservoir['loss_rates_per_us'])
+    if exchange:
+        offsets = np.append(offsets, 0.)
+        coefficients = np.vstack((coefficients, np.zeros(len(fields))))
+        jumps.extend((i, n, float(rate)) for i, rate in enumerate(reservoir['loss_rates_per_us']))
+        jumps.extend((n, i, float(rate)) for i, rate in enumerate(reservoir['return_rates_per_us']))
+        # Transit acts only on retained populations, with the ground self-jump.
+        jumps.extend((i, 0, model['transit_rate_per_us']) for i in range(n))
+    h = resolved_hamiltonian(offsets, couplings, dtype='dense')
+    collapse = resolved_collapse_ops(len(offsets), jumps, model['dephasing_rates_per_us'])
+    if not exchange:
+        collapse += create_prepared_transit_reset_ops(model['transit_rate_per_us'], n, 0)
     return h, coefficients, collapse, probe
 
 
@@ -50,9 +64,46 @@ class GraphStationarySolver(AffineHermitianSteadyState):
     def __init__(self, model, disabled=()):
         h, coefficients, collapse, self.probe = graph_operators(model, disabled)
         super().__init__(h, collapse, coefficients, context='LIT-003')
+        self.retained_count = len(model['state_labels'])
+        self.reservoir = model.get('population_reservoir')
+        self.population_budget = None if self.reservoir is None else {'states_checked': 0}
         self.inactive_fields = {name for name in model['fields'] if not any(
             edge['field'] == name and edge['name'] not in disabled and edge['rabi_rad_per_us'] > 0
             for edge in model['drives'])}
+
+    def solve(self, detunings):
+        rho = super().solve(detunings)
+        if self.reservoir is not None:
+            populations = np.diagonal(rho, axis1=1, axis2=2).real
+            retained = populations[:, :self.retained_count]
+            external = (populations[:, self.retained_count] if self.n > self.retained_count
+                        else np.zeros(len(rho)))
+            retained_total = retained.sum(axis=1)
+            loss = retained @ np.asarray(self.reservoir['loss_rates_per_us'], dtype=float)
+            returned = external * math.fsum(self.reservoir['return_rates_per_us'])
+            imbalance = abs(loss-returned)
+            budget_error = abs(retained_total+external-1.)
+            quantities = (retained_total, external, loss, returned, imbalance, budget_error)
+            if (not all(np.isfinite(value).all() for value in quantities)
+                    or retained.min() < -STEADY_STATE_POSITIVITY_TOLERANCE
+                    or external.min() < -STEADY_STATE_POSITIVITY_TOLERANCE
+                    or budget_error.max() > STEADY_STATE_TRACE_TOLERANCE
+                    or imbalance.max() > STEADY_STATE_STATIONARITY_ABS_TOLERANCE):
+                raise PhysicsCalculationError('LIT-003: NUM-SS-001 rejected stationary population budget.')
+            extrema = {
+                'min_retained_population': float(retained_total.min()),
+                'max_external_population': float(external.max()),
+                'max_loss_flux_per_us': float(loss.max()),
+                'max_return_flux_per_us': float(returned.max()),
+                'max_flux_imbalance_per_us': float(imbalance.max()),
+                'max_budget_error': float(budget_error.max()),
+            }
+            for name, value in extrema.items():
+                previous = self.population_budget.get(name, value)
+                self.population_budget[name] = (min(previous, value) if name.startswith('min')
+                                                else max(previous, value))
+            self.population_budget['states_checked'] += len(rho)
+        return rho
 
     def response(self, detunings):
         p = self.probe
@@ -344,6 +395,9 @@ def _angle_analysis(model, analysis):
                'normalization_angle_deg': float(angles[0]), 'quadrature_history': histories,
                'stationary_states_certified': solver.count+background.count}
     receipt.update({k: min(v, background.metrics[k]) if k.startswith('min') else max(v, background.metrics[k]) for k,v in solver.metrics.items()})
+    if solver.population_budget is not None:
+        receipt['population_budget'] = {'signal': solver.population_budget,
+                                        'reference': background.population_budget}
     overlap = model['optical_readout']['overlap']
     axis = q.get('velocity_axis_field')
     if overlap['kind'] == 'gaussian_beams' or axis is not None:

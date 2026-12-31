@@ -113,6 +113,48 @@ In `run_report.json`, each opt-in analysis records the declared `quadrature` and
 
 See [model contract section 8](model-contract.md#8-thermal-averaging-and-optical-beam-geometry) for the physical definitions and limits. Existing declarations retain their meanings and defaults.
 
+### Optional dark population reservoir
+
+Schema 3 can declare one dark reservoir with explicit loss and return rates.
+The declared coherent drives and incoherent branches describe the pumping
+mechanism. For a reproducible synthetic control, copy the cold geometry
+profile described above and constructed by [control()](../tests/test_thermal_optical_geometry.py#L24).
+Append `Synthetic A03 dark reservoir control.` to `source.assumptions`
+and add this object as `model.population_reservoir`.
+
+```json
+{
+  "label": "dark",
+  "preparation": "ground",
+  "initial_population": 0,
+  "rate_source": "Synthetic A03 rates for numerical checks only.",
+  "loss_rates_per_us": [0, 0.5, 0],
+  "return_rates_per_us": [0.2, 0, 0]
+}
+```
+
+Run the copied profile with the CLI command above, substituting its filename
+and a fresh output directory. The values are synthetic and do not establish
+experimental agreement. Entries follow `state_labels` order. Loss sends
+population from each retained state to the dark state, and return sends it
+back to that retained state. Rates are finite and nonnegative in µs⁻¹. Both
+total loss and total return must be positive or both zero. In the zero
+exchange case the dark state is omitted and the original numerical route is
+used. Preparation is ground with zero initial external population. Transit
+reset acts only within the retained space.
+
+Only unique stationary solutions are supported. The declaration supplies no
+transient evolution, implicit branching, renormalization, ARC changes or
+irreversible sink. In `run_report.json`, each analysis has
+`population_budget.signal` and `population_budget.reference`. Each records
+`min_retained_population`, `max_external_population`,
+`max_loss_flux_per_us`, `max_return_flux_per_us`,
+`max_flux_imbalance_per_us`, `max_budget_error` and `states_checked`
+across all solved samples including refinements. See
+[model contract section 9](model-contract.md#9-optical-pumping-and-population-accounting)
+and the [population tests](../tests/test_open_population.py) for the model
+and its checks.
+
 ### Experimental angle reference
 
 The existing `compare_literature` CLI also accepts reference schema 2 for a completed schema-3 run. Declare `source` (`title`, `location`, `method`), `analysis`, `observable`, `value_units`, `axis_deg`, `values`, `value_uncertainty`, `angle_uncertainty_deg`, `normalization_angle_deg`, `max_interpolation_gap_deg`, `uncertainty_multiplier`, `atol` and `rtol`. The supported observables and units are peak/relative peak height or overlap fraction (dimensionless), FWHM and peak center (MHz), and spectral merit (1/MHz). Units and normalization angle must match. The comparison linearly interpolates the saved angle curve and rejects extrapolation, including the full angle uncertainty interval. The declared maximum interpolation gap prevents comparisons across widely separated angle groups. It reports nominal residuals and the distance from the reference value to the range of the interpolated curve within `uncertainty_multiplier * angle_uncertainty_deg`. The declared value budget is `atol + rtol*abs(reference) + uncertainty_multiplier*value_uncertainty`. Passing this criterion establishes agreement only with the supplied reference and its declared uncertainty convention.
