@@ -28,7 +28,7 @@ jobs:
             test "$GITHUB_REF_NAME" = "$tag"
             test "$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" = false
           fi
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: outputs/pages
   deploy:
